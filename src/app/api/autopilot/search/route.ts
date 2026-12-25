@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { getDbPool } from "@/lib/tidb";
 import { createChatResponse } from "@/lib/chatService";
 import { requireUser } from "@/lib/requireUser";
-import { refuseSharedData } from "@/lib/sharedDataPause";
 import crypto from "crypto";
 
 async function getChatResponseText(stream: ReadableStream): Promise<string> {
@@ -80,10 +79,8 @@ function parseJSONResponse(rawText: string): any {
 
 
 export async function POST() {
-  const { refusal } = await requireUser();
+  const { userId, refusal } = await requireUser();
   if (refusal) return refusal;
-  const paused = refuseSharedData();
-  if (paused) return paused;
 
   const db = getDbPool();
   const runId = crypto.randomUUID();
@@ -98,7 +95,7 @@ export async function POST() {
     log("Starting Auto-Pilot job search run.");
     
     // 1. Fetch user profile, llm config and jooble key from settings
-    const [settingsRows]: any = await db.query("SELECT * FROM settings");
+    const [settingsRows]: any = await db.query("SELECT * FROM user_settings WHERE userId = ?", [userId]);
     const settingsMap = (settingsRows || []).reduce((acc: any, row: any) => {
       try {
         acc[row.key] = JSON.parse(row.value);
@@ -116,7 +113,7 @@ export async function POST() {
     log(`Loaded LLM config provider: ${llmConfig.provider}`);
 
     // 2. Fetch the latest resume
-    const [resumeRows]: any = await db.query("SELECT * FROM resumes ORDER BY createdAt DESC LIMIT 1");
+    const [resumeRows]: any = await db.query("SELECT * FROM user_resumes WHERE userId = ? ORDER BY createdAt DESC LIMIT 1", [userId]);
     const resume = resumeRows?.[0];
     const resumeContent = resume ? resume.content : "No resume uploaded yet.";
     if (!resume) {
@@ -127,8 +124,8 @@ export async function POST() {
 
     // Insert initial run status
     await db.query(
-      "INSERT INTO autopilot_runs (id, status, jobsFound, jobsApplied, logs, createdAt) VALUES (?, ?, ?, ?, ?, ?)",
-      [runId, "running", 0, 0, JSON.stringify(logs), Date.now()]
+      "INSERT INTO user_autopilot_runs (userId, id, status, jobsFound, jobsApplied, logs, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      [userId, runId, "running", 0, 0, JSON.stringify(logs), Date.now()]
     );
 
     // 3. Search for jobs
@@ -269,16 +266,17 @@ export async function POST() {
 
     if (jobsList.length === 0) {
       log("No jobs found from any source.");
-      await db.query("UPDATE autopilot_runs SET status = ?, logs = ? WHERE id = ?", [
+      await db.query("UPDATE user_autopilot_runs SET status = ?, logs = ? WHERE id = ? AND userId = ?", [
         "completed",
         JSON.stringify(logs),
-        runId
+        runId,
+        userId
       ]);
       return NextResponse.json({ success: true, runId, jobsFound: 0 });
     }
 
     // 4. Filter jobs already evaluated
-    const [existingAutopilotJobs]: any = await db.query("SELECT jobId FROM autopilot_jobs");
+    const [existingAutopilotJobs]: any = await db.query("SELECT jobId FROM user_autopilot_jobs WHERE userId = ?", [userId]);
     const evaluatedIds = new Set((existingAutopilotJobs || []).map((j: any) => j.jobId));
     
     const unexaminedJobs = jobsList.filter(j => !evaluatedIds.has(j.id));
@@ -379,8 +377,9 @@ Your output MUST be a JSON object ONLY on a single line containing exactly:
 
       // Save job in saved_jobs first so references work
       await db.query(
-        "INSERT INTO saved_jobs (id, title, company, location, salary, remote, jobType, description, techStack, industry, url, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE title=VALUES(title)",
+        "INSERT INTO user_saved_jobs (userId, id, title, company, location, salary, remote, jobType, description, techStack, industry, url, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE title=VALUES(title)",
         [
+          userId,
           job.id,
           job.title,
           job.company,
@@ -399,8 +398,9 @@ Your output MUST be a JSON object ONLY on a single line containing exactly:
       // Save evaluation in autopilot_jobs
       const autoJobId = crypto.randomUUID();
       await db.query(
-        "INSERT INTO autopilot_jobs (id, runId, jobId, title, company, score, matchReasoning, status, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO user_autopilot_jobs (userId, id, runId, jobId, title, company, score, matchReasoning, status, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [
+          userId,
           autoJobId,
           runId,
           job.id,
@@ -422,8 +422,8 @@ Your output MUST be a JSON object ONLY on a single line containing exactly:
 
     // 5. Update run status in DB
     await db.query(
-      "UPDATE autopilot_runs SET status = ?, jobsFound = ?, logs = ? WHERE id = ?",
-      ["completed", matchCount, JSON.stringify(logs), runId]
+      "UPDATE user_autopilot_runs SET status = ?, jobsFound = ?, logs = ? WHERE id = ? AND userId = ?",
+      ["completed", matchCount, JSON.stringify(logs), runId, userId]
     );
 
     return NextResponse.json({
@@ -436,10 +436,11 @@ Your output MUST be a JSON object ONLY on a single line containing exactly:
     log(`Critical run failure: ${error.message}`);
     // Attempt update status
     try {
-      await db.query("UPDATE autopilot_runs SET status = ?, logs = ? WHERE id = ?", [
+      await db.query("UPDATE user_autopilot_runs SET status = ?, logs = ? WHERE id = ? AND userId = ?", [
         "failed",
         JSON.stringify(logs),
-        runId
+        runId,
+        userId
       ]);
     } catch {}
 
@@ -449,25 +450,25 @@ Your output MUST be a JSON object ONLY on a single line containing exactly:
 
 export async function GET() {
   try {
-    const { refusal } = await requireUser();
+    const { userId, refusal } = await requireUser();
     if (refusal) return refusal;
-    const paused = refuseSharedData();
-    if (paused) return paused;
 
     const db = getDbPool();
     
     // Fetch runs history
     const [runs]: any = await db.query(
-      "SELECT * FROM autopilot_runs ORDER BY createdAt DESC LIMIT 10"
+      "SELECT * FROM user_autopilot_runs WHERE userId = ? ORDER BY createdAt DESC LIMIT 10",
+      [userId]
     );
 
     // Fetch matched autopilot jobs that are pending review
     const [jobs]: any = await db.query(
       `SELECT aj.*, sj.location, sj.salary, sj.remote, sj.jobType, sj.description, sj.techStack, sj.url 
-       FROM autopilot_jobs aj 
-       JOIN saved_jobs sj ON aj.jobId = sj.id 
-       WHERE aj.status = 'pending_review' 
-       ORDER BY aj.score DESC`
+       FROM user_autopilot_jobs aj 
+       JOIN user_saved_jobs sj ON aj.jobId = sj.id AND aj.userId = sj.userId 
+       WHERE aj.userId = ? AND aj.status = 'pending_review' 
+       ORDER BY aj.score DESC`,
+      [userId]
     );
 
     const parsedJobs = (jobs || []).map((j: any) => {

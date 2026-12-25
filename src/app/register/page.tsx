@@ -51,8 +51,8 @@ export default function RegisterPage() {
         setError(signInRes.error);
         setLoading(false);
       } else {
-        router.push("/dashboard");
-        router.refresh();
+        // A full page load, so nothing from a previous account stays in memory
+        window.location.assign("/dashboard");
       }
     } catch (err: any) {
       setError(err.message || "An unexpected error occurred");

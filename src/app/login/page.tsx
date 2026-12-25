@@ -34,8 +34,8 @@ export default function LoginPage() {
       setError(res.error);
       setLoading(false);
     } else {
-      router.push("/dashboard");
-      router.refresh();
+      // A full page load, so nothing from a previous account stays in memory
+      window.location.assign("/dashboard");
     }
   };
 
