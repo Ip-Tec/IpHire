@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDbPool, testDbConnection } from '@/lib/tidb';
 import { requireUser } from '@/lib/requireUser';
+import { refuseSharedData } from '@/lib/sharedDataPause';
 
 export async function GET() {
   try {
     const { refusal } = await requireUser();
     if (refusal) return refusal;
+    const paused = refuseSharedData();
+    if (paused) return paused;
 
     const connTest = await testDbConnection();
     if (!connTest.success) {
@@ -45,6 +48,8 @@ export async function POST(req: NextRequest) {
   try {
     const { refusal } = await requireUser();
     if (refusal) return refusal;
+    const paused = refuseSharedData();
+    if (paused) return paused;
 
     const connTest = await testDbConnection();
     if (!connTest.success) {

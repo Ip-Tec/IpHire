@@ -40,6 +40,7 @@ export function AutoPilot() {
   const [runs, setRuns] = useState<AutopilotRun[]>([]);
   const [jobs, setJobs] = useState<AutopilotJob[]>([]);
   const [loading, setLoading] = useState(true);
+  const [pausedMessage, setPausedMessage] = useState('');
   const [runningSearch, setRunningSearch] = useState(false);
   const [selectedJob, setSelectedJob] = useState<AutopilotJob | null>(null);
   const [draftingFields, setDraftingFields] = useState(false);
@@ -55,6 +56,10 @@ export function AutoPilot() {
         const data = await res.json();
         setRuns(data.runs || []);
         setJobs(data.jobs || []);
+        setPausedMessage('');
+      } else if (res.status === 503) {
+        const data = await res.json();
+        setPausedMessage(data.message || '');
       }
     } catch (err) {
       console.error("Error fetching autopilot data:", err);
@@ -206,9 +211,9 @@ export function AutoPilot() {
           ) : jobs.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-20 bg-card border border-border rounded-2xl text-center px-4">
               <AlertTriangle className="h-10 w-10 text-amber-500/50 mb-3" />
-              <p className="font-semibold text-lg">No pending job recommendations</p>
+              <p className="font-semibold text-lg">{pausedMessage ? "Auto-Pilot is paused" : "No pending job recommendations"}</p>
               <p className="text-sm text-muted-foreground max-w-sm mt-1">
-                Engage the autopilot or hit refresh above to fetch and score new jobs matching your profile keywords.
+                {pausedMessage || "Engage the autopilot or hit refresh above to fetch and score new jobs matching your profile keywords."}
               </p>
             </div>
           ) : (

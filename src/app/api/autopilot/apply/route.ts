@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDbPool } from "@/lib/tidb";
 import { createChatResponse } from "@/lib/chatService";
 import { requireUser } from "@/lib/requireUser";
+import { refuseSharedData } from "@/lib/sharedDataPause";
 import crypto from "crypto";
 
 async function getChatResponseText(stream: ReadableStream): Promise<string> {
@@ -43,6 +44,8 @@ export async function POST(req: NextRequest) {
   try {
     const { refusal } = await requireUser();
     if (refusal) return refusal;
+    const paused = refuseSharedData();
+    if (paused) return paused;
 
     const db = getDbPool();
     const body = await req.json();
