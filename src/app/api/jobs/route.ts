@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireUser } from '@/lib/requireUser';
 
 export async function GET(req: NextRequest) {
   try {
+    const { refusal } = await requireUser();
+    if (refusal) return refusal;
+
     const { searchParams } = new URL(req.url);
     const category = searchParams.get('category') || '';
     const location = searchParams.get('location') || '';

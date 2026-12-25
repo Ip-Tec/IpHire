@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDbPool, testDbConnection } from '@/lib/tidb';
+import { requireUser } from '@/lib/requireUser';
 
 export async function GET() {
   try {
+    const { refusal } = await requireUser();
+    if (refusal) return refusal;
+
     const connTest = await testDbConnection();
     if (!connTest.success) {
       return NextResponse.json({ success: false, message: connTest.message }, { status: 500 });
@@ -39,6 +43,9 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    const { refusal } = await requireUser();
+    if (refusal) return refusal;
+
     const connTest = await testDbConnection();
     if (!connTest.success) {
       return NextResponse.json({ success: false, message: connTest.message }, { status: 500 });
