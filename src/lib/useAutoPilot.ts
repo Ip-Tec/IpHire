@@ -42,11 +42,6 @@ export function useAutoPilot() {
       
       // 1. Trigger search and AI scoring
       const searchRes = await fetch('/api/autopilot/search', { method: 'POST' });
-      if (searchRes.status === 503) {
-        const { message } = await searchRes.json();
-        setLastAction(message);
-        return;
-      }
       if (!searchRes.ok) throw new Error(`Search failed with status ${searchRes.status}`);
       const searchData = await searchRes.json();
       

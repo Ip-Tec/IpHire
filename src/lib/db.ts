@@ -1,3 +1,5 @@
+import { getSession } from 'next-auth/react';
+
 export interface UserProfile {
   name: string;
   email?: string;
@@ -106,14 +108,28 @@ export interface Interview {
   createdAt: number;
 }
 
-const DB_NAME = 'iphire_db';
+// One local copy per account. The older shared 'iphire_db' may hold rows that came
+// from other people, so it is left alone: never read, uploaded or deleted.
+const DB_PREFIX = 'iphire_db_user_';
 const DB_VERSION = 2; // Upgraded schema version to 2 for Phase 2
 
 class IndexedDBManager {
   private db: IDBDatabase | null = null;
+  private accountId: string | null = null;
 
-  private initDB(): Promise<IDBDatabase> {
-    if (this.db) return Promise.resolve(this.db);
+  private async getAccountId(): Promise<string> {
+    if (!this.accountId) {
+      const session = await getSession();
+      const id = (session?.user as { id?: string } | undefined)?.id;
+      if (!id) throw new Error('Please sign in to continue.');
+      this.accountId = id;
+    }
+    return this.accountId;
+  }
+
+  private async initDB(): Promise<IDBDatabase> {
+    if (this.db) return this.db;
+    const accountId = await this.getAccountId();
 
     return new Promise((resolve, reject) => {
       if (typeof window === 'undefined' || !window.indexedDB) {
@@ -121,7 +137,7 @@ class IndexedDBManager {
         return;
       }
       
-      const request = indexedDB.open(DB_NAME, DB_VERSION);
+      const request = indexedDB.open(DB_PREFIX + accountId, DB_VERSION);
 
       request.onupgradeneeded = (event) => {
         const db = request.result;
@@ -471,6 +487,7 @@ class IndexedDBManager {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          accountId: await this.getAccountId(),
           settings,
           resumes,
           coverLetters,

@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDbPool } from "@/lib/tidb";
 import { createChatResponse } from "@/lib/chatService";
 import { requireUser } from "@/lib/requireUser";
-import { refuseSharedData } from "@/lib/sharedDataPause";
 import crypto from "crypto";
 
 async function getChatResponseText(stream: ReadableStream): Promise<string> {
@@ -42,10 +41,8 @@ async function getChatResponseText(stream: ReadableStream): Promise<string> {
 
 export async function POST(req: NextRequest) {
   try {
-    const { refusal } = await requireUser();
+    const { userId, refusal } = await requireUser();
     if (refusal) return refusal;
-    const paused = refuseSharedData();
-    if (paused) return paused;
 
     const db = getDbPool();
     const body = await req.json();
@@ -57,8 +54,8 @@ export async function POST(req: NextRequest) {
 
     // Fetch the autopilot job and associated saved job
     const [autoJobRows]: any = await db.query(
-      "SELECT aj.*, sj.description, sj.url as jobUrl, sj.location, sj.salary, sj.remote FROM autopilot_jobs aj JOIN saved_jobs sj ON aj.jobId = sj.id WHERE aj.id = ?",
-      [autopilotJobId]
+      "SELECT aj.*, sj.description, sj.url as jobUrl, sj.location, sj.salary, sj.remote FROM user_autopilot_jobs aj JOIN user_saved_jobs sj ON aj.jobId = sj.id AND aj.userId = sj.userId WHERE aj.id = ? AND aj.userId = ?",
+      [autopilotJobId, userId]
     );
 
     const autoJob = autoJobRows?.[0];
@@ -67,19 +64,20 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "skip") {
-      await db.query("UPDATE autopilot_jobs SET status = 'skipped' WHERE id = ?", [autopilotJobId]);
+      await db.query("UPDATE user_autopilot_jobs SET status = 'skipped' WHERE id = ? AND userId = ?", [autopilotJobId, userId]);
       return NextResponse.json({ success: true, status: "skipped" });
     }
 
     if (action === "submit") {
       // 1. Mark as applied
-      await db.query("UPDATE autopilot_jobs SET status = 'applied' WHERE id = ?", [autopilotJobId]);
+      await db.query("UPDATE user_autopilot_jobs SET status = 'applied' WHERE id = ? AND userId = ?", [autopilotJobId, userId]);
 
       // 2. Insert into applications
       const appId = crypto.randomUUID();
       await db.query(
-        "INSERT INTO applications (id, jobId, title, company, location, salary, remote, status, dateApplied, notes, followUps, jobDesc) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO user_applications (userId, id, jobId, title, company, location, salary, remote, status, dateApplied, notes, followUps, jobDesc) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [
+          userId,
           appId,
           autoJob.jobId,
           autoJob.title,
@@ -97,8 +95,8 @@ export async function POST(req: NextRequest) {
 
       // Increment runs count
       await db.query(
-        "UPDATE autopilot_runs SET jobsApplied = jobsApplied + 1 WHERE id = ?",
-        [autoJob.runId]
+        "UPDATE user_autopilot_runs SET jobsApplied = jobsApplied + 1 WHERE id = ? AND userId = ?",
+        [autoJob.runId, userId]
       );
 
       return NextResponse.json({ success: true, status: "applied", applicationId: appId });
@@ -106,7 +104,7 @@ export async function POST(req: NextRequest) {
 
     if (action === "draft") {
       // Fetch settings map
-      const [settingsRows]: any = await db.query("SELECT * FROM settings");
+      const [settingsRows]: any = await db.query("SELECT * FROM user_settings WHERE userId = ?", [userId]);
       const settingsMap = (settingsRows || []).reduce((acc: any, row: any) => {
         try {
           acc[row.key] = JSON.parse(row.value);
@@ -120,7 +118,7 @@ export async function POST(req: NextRequest) {
       const llmConfig = settingsMap.llm_config || { provider: "sandbox" };
 
       // Fetch resume
-      const [resumeRows]: any = await db.query("SELECT * FROM resumes ORDER BY createdAt DESC LIMIT 1");
+      const [resumeRows]: any = await db.query("SELECT * FROM user_resumes WHERE userId = ? ORDER BY createdAt DESC LIMIT 1", [userId]);
       const resume = resumeRows?.[0];
       const resumeContent = resume ? resume.content : "";
 
@@ -188,9 +186,10 @@ Your output MUST be a JSON object ONLY on a single line containing exactly these
       }
 
       // Save form fields JSON back to the autopilot job row
-      await db.query("UPDATE autopilot_jobs SET formFields = ? WHERE id = ?", [
+      await db.query("UPDATE user_autopilot_jobs SET formFields = ? WHERE id = ? AND userId = ?", [
         JSON.stringify(formFields),
-        autopilotJobId
+        autopilotJobId,
+        userId
       ]);
 
       return NextResponse.json({ success: true, formFields });
