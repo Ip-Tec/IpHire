@@ -18,6 +18,7 @@ function sourceFile(base) {
 registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier === 'next-auth') return { url: here('fake-session.mjs'), shortCircuit: true };
+    if (specifier === 'next-auth/providers/credentials' && !context.parentURL?.endsWith('credentials-provider.mjs')) return { url: here('credentials-provider.mjs'), shortCircuit: true };
     if (specifier === 'next/server') return nextResolve('next/server.js', context);
 
     let base;
