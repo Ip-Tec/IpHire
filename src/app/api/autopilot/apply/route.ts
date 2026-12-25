@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDbPool } from "@/lib/tidb";
+import { createChatResponse } from "@/lib/chatService";
+import { requireUser } from "@/lib/requireUser";
+import { refuseSharedData } from "@/lib/sharedDataPause";
 import crypto from "crypto";
 
 async function getChatResponseText(stream: ReadableStream): Promise<string> {
@@ -39,6 +42,11 @@ async function getChatResponseText(stream: ReadableStream): Promise<string> {
 
 export async function POST(req: NextRequest) {
   try {
+    const { refusal } = await requireUser();
+    if (refusal) return refusal;
+    const paused = refuseSharedData();
+    if (paused) return paused;
+
     const db = getDbPool();
     const body = await req.json();
     const { autopilotJobId, action } = body;
@@ -130,11 +138,7 @@ export async function POST(req: NextRequest) {
 
       if (llmConfig.provider !== "sandbox" && llmConfig.apiKey) {
         try {
-          const chatUrl = new URL("/api/chat", req.url).toString();
-          const chatRes = await fetch(chatUrl, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
+          const chatRes = await createChatResponse({
               messages: [
                 {
                   role: "user",
@@ -166,8 +170,7 @@ Your output MUST be a JSON object ONLY on a single line containing exactly these
                 temperature: 0.5,
                 maxTokens: 300
               }
-            })
-          });
+            });
 
           if (chatRes.ok && chatRes.body) {
             const rawText = await getChatResponseText(chatRes.body);

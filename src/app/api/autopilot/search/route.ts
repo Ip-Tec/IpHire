@@ -1,5 +1,8 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { getDbPool } from "@/lib/tidb";
+import { createChatResponse } from "@/lib/chatService";
+import { requireUser } from "@/lib/requireUser";
+import { refuseSharedData } from "@/lib/sharedDataPause";
 import crypto from "crypto";
 
 async function getChatResponseText(stream: ReadableStream): Promise<string> {
@@ -76,7 +79,12 @@ function parseJSONResponse(rawText: string): any {
 }
 
 
-export async function POST(req: NextRequest) {
+export async function POST() {
+  const { refusal } = await requireUser();
+  if (refusal) return refusal;
+  const paused = refuseSharedData();
+  if (paused) return paused;
+
   const db = getDbPool();
   const runId = crypto.randomUUID();
   const logs: string[] = [];
@@ -298,11 +306,7 @@ export async function POST(req: NextRequest) {
 
       if (llmConfig.provider !== "sandbox" && llmConfig.apiKey) {
         try {
-          const chatUrl = new URL("/api/chat", req.url).toString();
-          const chatRes = await fetch(chatUrl, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
+          const chatRes = await createChatResponse({
               systemPrompt: "", // Bypass chatbot SYSTEM_PROMPT to output exact JSON
               messages: [
                 {
@@ -331,8 +335,7 @@ Your output MUST be a JSON object ONLY on a single line containing exactly:
                 temperature: 0.1,
                 maxTokens: 350 // Increased token limit to prevent JSON truncation
               }
-            })
-          });
+            });
 
           if (chatRes.ok && chatRes.body) {
             const rawText = await getChatResponseText(chatRes.body);
@@ -444,8 +447,13 @@ Your output MUST be a JSON object ONLY on a single line containing exactly:
   }
 }
 
-export async function GET(req: NextRequest) {
+export async function GET() {
   try {
+    const { refusal } = await requireUser();
+    if (refusal) return refusal;
+    const paused = refuseSharedData();
+    if (paused) return paused;
+
     const db = getDbPool();
     
     // Fetch runs history
