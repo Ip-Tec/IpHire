@@ -2,11 +2,12 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { dbManager, ChatSession, ChatMessage, UserProfile } from '@/lib/db';
-import { streamChat } from '@/lib/llm';
+import { streamChat, ChatConfig } from '@/lib/llm';
 import {
   Send, Sparkles, X, Loader2, Bot, ArrowRight, CheckCircle,
   Sidebar as SidebarIcon, PanelRight, ChevronDown
 } from 'lucide-react';
+import { errorMessage } from '@/lib/utils';
 
 // Navigation route map matching ActivePage ids in page.tsx
 const ROUTE_MAP: Record<string, string> = {
@@ -95,13 +96,13 @@ export function GlobalChat() {
       setSession(s);
       setMessages(s.messages);
 
-      const p = await dbManager.getSetting<UserProfile>('user_profile', {} as any);
+      const p = await dbManager.getSetting<UserProfile>('user_profile', {} as UserProfile);
       setProfile(p);
     }
     init();
 
     const handleProfileUpdate = async () => {
-      const p = await dbManager.getSetting<UserProfile>('user_profile', {} as any);
+      const p = await dbManager.getSetting<UserProfile>('user_profile', {} as UserProfile);
       setProfile(p);
     };
     window.addEventListener('profile_updated', handleProfileUpdate);
@@ -146,12 +147,12 @@ export function GlobalChat() {
     const asstId = `a-${Date.now()}`;
     setMessages(prev => [...prev, { id: asstId, role: 'assistant', content: '', timestamp: Date.now() }]);
 
-    const config = await dbManager.getSetting('llm_config', { provider: 'sandbox' });
+    const config = await dbManager.getSetting<ChatConfig>('llm_config', { provider: 'sandbox' });
     let acc = '';
 
     await streamChat(
       messagesForApi,
-      config as any,
+      config,
       chunk => {
         acc += chunk;
         setMessages(prev => prev.map(m => m.id === asstId ? { ...m, content: acc } : m));
@@ -180,7 +181,7 @@ export function GlobalChat() {
     );
   };
 
-  const handleApproveProfileUpdate = async (msgId: string, payload: Record<string, any>) => {
+  const handleApproveProfileUpdate = async (msgId: string, payload: Partial<UserProfile>) => {
     const current = profile || ({} as UserProfile);
     const updatedProfile = { ...current, ...payload };
     await dbManager.setSetting('user_profile', updatedProfile);
@@ -225,7 +226,7 @@ export function GlobalChat() {
 
   const renderContent = (text: string, msgId: string, isStreaming = false) => {
     let cleanText = text;
-    let actionBlock: any = null;
+    let actionBlock: { type?: string; payload: Partial<UserProfile>; target?: string } | null = null;
 
     const actionMatch = text.match(/\[ACTION:\s*(\{.*?\})\s*\]/);
     if (actionMatch) {
@@ -315,8 +316,8 @@ export function GlobalChat() {
       setGenerating(false);
       setTimeout(() => document.getElementById('ai-chat-send-btn')?.click(), 100);
 
-    } catch (err: any) {
-      setMessages(prev => prev.map(m => m.id === msgId ? { ...m, content: `⚠️ Error uploading ${file.name}: ${err.message}` } : m));
+    } catch (err) {
+      setMessages(prev => prev.map(m => m.id === msgId ? { ...m, content: `⚠️ Error uploading ${file.name}: ${errorMessage(err)}` } : m));
       setAttachedFile(null);
       setGenerating(false);
     }

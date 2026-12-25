@@ -2,9 +2,10 @@
 
 import React, { useState, useEffect } from 'react';
 import { dbManager, Resume } from '@/lib/db';
-import { streamChat } from '@/lib/llm';
+import { streamChat, ChatConfig } from '@/lib/llm';
 import { Cpu, Terminal, Copy, Check, Play, Loader2, Sparkles, AlertCircle, Bot } from 'lucide-react';
 import { useAutoPilot } from '@/lib/useAutoPilot';
+import { errorMessage } from '@/lib/utils';
 
 type WorkflowType = 'linkedin' | 'cold_email' | 'followup';
 
@@ -103,7 +104,7 @@ export const AgentWorkflows: React.FC = () => {
     }
 
     // 2. Perform the actual AI stream completion
-    const config = await dbManager.getSetting('llm_config', { provider: 'sandbox' });
+    const config = await dbManager.getSetting<ChatConfig>('llm_config', { provider: 'sandbox' });
     const resume = resumes.find(r => r.id === selectedResumeId);
     const resumeText = resume?.content || 'No resume selected';
 
@@ -130,7 +131,7 @@ Keep it concise, polite, and express continued enthusiasm for the team.`;
     try {
       await streamChat(
         [{ role: 'user', content: prompt }],
-        config as any,
+        config,
         (chunk) => {
           accumulated += chunk;
           setOutput(accumulated);
@@ -143,8 +144,8 @@ Keep it concise, polite, and express continued enthusiasm for the team.`;
           setRunning(false);
         }
       );
-    } catch (e: any) {
-      setOutput(`Error starting workflow agent: ${e.message}`);
+    } catch (e) {
+      setOutput(`Error starting workflow agent: ${errorMessage(e)}`);
       setRunning(false);
     }
   };
@@ -328,7 +329,7 @@ Keep it concise, polite, and express continued enthusiasm for the team.`;
             )}
 
             {terminalLogs.length === 0 && (
-              <p className="text-zinc-600 italic">Terminal idle. Click "Run Outreach Agent" to launch thread traces.</p>
+              <p className="text-zinc-600 italic">Terminal idle. Click &quot;Run Outreach Agent&quot; to launch thread traces.</p>
             )}
           </div>
 

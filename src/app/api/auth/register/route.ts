@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDbPool } from "@/lib/tidb";
 import bcrypt from "bcrypt";
 import crypto from "crypto";
+import { errorMessage } from "@/lib/utils";
+import type { RowDataPacket } from "mysql2/promise";
 
 export async function POST(req: NextRequest) {
   try {
@@ -13,7 +15,7 @@ export async function POST(req: NextRequest) {
 
     const db = getDbPool();
 
-    const [existing]: any = await db.query("SELECT id FROM users WHERE email = ?", [email]);
+    const [existing] = await db.query<RowDataPacket[]>("SELECT id FROM users WHERE email = ?", [email]);
 
     if (existing.length > 0) {
       return NextResponse.json({ success: false, error: "Email already exists" }, { status: 400 });
@@ -29,8 +31,8 @@ export async function POST(req: NextRequest) {
     );
 
     return NextResponse.json({ success: true, message: "User registered successfully" });
-  } catch (error: any) {
+  } catch (error) {
     console.error("Register error:", error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: errorMessage(error) }, { status: 500 });
   }
 }

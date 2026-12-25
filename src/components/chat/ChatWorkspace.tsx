@@ -2,11 +2,12 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { dbManager, ChatSession, ChatMessage, AIMemory, Resume } from '@/lib/db';
-import { streamChat } from '@/lib/llm';
+import { streamChat, ChatConfig } from '@/lib/llm';
 import { parseResumeFile, SUPPORTED_EXTENSIONS, SUPPORTED_LABEL } from '@/lib/fileParser';
 import {
   Send, Sparkles, Brain, Trash2, X, Loader2, Paperclip, FileText, CheckCircle
 } from 'lucide-react';
+import { errorMessage, now } from '@/lib/utils';
 
 const SUGGESTED_PROMPTS = [
   'Review my resume',
@@ -42,16 +43,16 @@ export function ChatWorkspace() {
         s = list[0];
       } else {
         s = {
-          id: `chat-${Date.now()}`,
+          id: `chat-${now()}`,
           title: 'Career Session',
           messages: [{
             id: 'welcome',
             role: 'assistant',
             content: `👋 Hi! I'm your **IpHire AI Career Agent**.\n\nI can help you:\n- Rewrite and score your resume\n- Draft tailored cover letters\n- Practice mock interviews\n- Build your learning roadmap\n\nWhat would you like to work on today?`,
-            timestamp: Date.now(),
+            timestamp: now(),
           }],
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
+          createdAt: now(),
+          updatedAt: now(),
         };
         await dbManager.saveChat(s);
       }
@@ -80,18 +81,18 @@ export function ChatWorkspace() {
 
       // Auto-save to Resume Studio
       const resume: Resume = {
-        id: `res-upload-${Date.now()}`,
+        id: `res-upload-${now()}`,
         name: file.name.replace(/\.[^.]+$/, ''),
         content: text,
         score: 0,
         atsFeedback: '',
         version: 1,
-        createdAt: Date.now(),
+        createdAt: now(),
       };
       await dbManager.saveResume(resume);
       setUploadSaved(true);
-    } catch (err: any) {
-      alert(`Failed to parse file: ${err.message}`);
+    } catch (err) {
+      alert(`Failed to parse file: ${errorMessage(err)}`);
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -114,30 +115,30 @@ export function ChatWorkspace() {
     if (!content || generating || !session) return;
     setInput('');
 
-    const userMsg: ChatMessage = { id: `u-${Date.now()}`, role: 'user', content, timestamp: Date.now() };
+    const userMsg: ChatMessage = { id: `u-${now()}`, role: 'user', content, timestamp: now() };
     const next = [...messages, userMsg];
     setMessages(next);
 
-    const updSession = { ...session, messages: next, updatedAt: Date.now() };
+    const updSession = { ...session, messages: next, updatedAt: now() };
     await dbManager.saveChat(updSession);
 
     setGenerating(true);
-    const asstId = `a-${Date.now()}`;
-    setMessages(prev => [...prev, { id: asstId, role: 'assistant', content: '', timestamp: Date.now() }]);
+    const asstId = `a-${now()}`;
+    setMessages(prev => [...prev, { id: asstId, role: 'assistant', content: '', timestamp: now() }]);
 
-    const config = await dbManager.getSetting('llm_config', { provider: 'sandbox' });
+    const config = await dbManager.getSetting<ChatConfig>('llm_config', { provider: 'sandbox' });
     let acc = '';
 
     await streamChat(
       next.map(m => ({ role: m.role, content: m.content })),
-      config as any,
+      config,
       chunk => {
         acc += chunk;
         setMessages(prev => prev.map(m => m.id === asstId ? { ...m, content: acc } : m));
       },
       async () => {
-        const final = [...next, { id: asstId, role: 'assistant' as const, content: acc, timestamp: Date.now() }];
-        const finalSession = { ...session, messages: final, updatedAt: Date.now() };
+        const final = [...next, { id: asstId, role: 'assistant' as const, content: acc, timestamp: now() }];
+        const finalSession = { ...session, messages: final, updatedAt: now() };
         await dbManager.saveChat(finalSession);
         setGenerating(false);
       },
@@ -152,8 +153,8 @@ export function ChatWorkspace() {
     if (!session) return;
     const cleared: ChatSession = {
       ...session,
-      messages: [{ id: `clr-${Date.now()}`, role: 'assistant', content: 'Chat cleared. What would you like to work on?', timestamp: Date.now() }],
-      updatedAt: Date.now(),
+      messages: [{ id: `clr-${now()}`, role: 'assistant', content: 'Chat cleared. What would you like to work on?', timestamp: now() }],
+      updatedAt: now(),
     };
     await dbManager.saveChat(cleared);
     setMessages(cleared.messages);

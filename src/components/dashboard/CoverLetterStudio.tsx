@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { dbManager, CoverLetter } from '@/lib/db';
-import { streamChat } from '@/lib/llm';
+import { streamChat, ChatConfig } from '@/lib/llm';
 import { Mail, Trash2, Copy, Printer, Save, Sparkles, Loader2, CheckCircle } from 'lucide-react';
 
 const STYLES = [
@@ -42,7 +42,7 @@ export function CoverLetterStudio() {
     if (!jobTitle.trim() || !company.trim()) { alert('Fill in Job Title and Company.'); return; }
     setGenerating(true); setContent('');
 
-    const config = await dbManager.getSetting('llm_config', { provider: 'sandbox' });
+    const config = await dbManager.getSetting<ChatConfig>('llm_config', { provider: 'sandbox' });
     const prompt = `Write a ${style} cover letter for a ${jobTitle} position at ${company}.
 Tone: ${tone}.
 Personal highlight: ${highlight || 'Experienced engineer with solid full-stack skills.'}.
@@ -52,7 +52,7 @@ Keep it under 300 words. Include date, salutation, 3 body paragraphs, and closin
     let acc = '';
     await streamChat(
       [{ role: 'user', content: prompt }],
-      config as any,
+      config,
       chunk => { acc += chunk; setContent(acc); },
       async () => {
         const letter: CoverLetter = { id: `cl-${Date.now()}`, title: `${jobTitle} @ ${company}`, jobTitle, company, content: acc, style, createdAt: Date.now() };
@@ -222,7 +222,7 @@ Keep it under 300 words. Include date, salutation, 3 body paragraphs, and closin
               <div className="flex flex-col items-center justify-center py-32 text-center space-y-3">
                 <Mail className="h-12 w-12 text-border" />
                 <p className="text-sm font-semibold text-foreground">No document yet</p>
-                <p className="text-xs text-muted-foreground max-w-xs">Fill in the blueprint on the left and click "Generate with AI" to draft your letter.</p>
+                <p className="text-xs text-muted-foreground max-w-xs">Fill in the blueprint on the left and click &quot;Generate with AI&quot; to draft your letter.</p>
               </div>
             )}
           </div>

@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { dbManager } from '@/lib/db';
 import { testConnection, AVAILABLE_MODELS, LLMConfig } from '@/lib/llm';
 import { Key, Sliders, Play, Save, Eye, EyeOff, CheckCircle, AlertTriangle, Loader2, Database, RefreshCw, Cloud } from 'lucide-react';
+import { errorMessage } from '@/lib/utils';
 
 const PROVIDERS = [
   { value: 'sandbox',     label: 'Sandbox',         desc: 'Simulated · no key needed' },
@@ -34,14 +35,6 @@ export function SettingsBYOK() {
   const [syncing, setSyncing] = useState(false);
   const [syncResultMsg, setSyncResultMsg] = useState<{ success: boolean; message: string } | null>(null);
  
-  useEffect(() => {
-    dbManager.getSetting<LLMConfig>('llm_config', {
-      provider: 'sandbox', model: 'IpHire Sandbox Expert', apiKey: '', temperature: 0.7, maxTokens: 2000,
-    }).then(setConfig);
-    dbManager.getSetting<string>('jooble_api_key', '').then(setJoobleKey);
-    checkDbConnection();
-  }, []);
-
   const checkDbConnection = async () => {
     try {
       const res = await fetch('/api/db/sync');
@@ -53,11 +46,20 @@ export function SettingsBYOK() {
         setDbConnected(false);
         setDbMessage(data.message || 'Could not reach server database.');
       }
-    } catch (e: any) {
+    } catch (e) {
       setDbConnected(false);
-      setDbMessage(e.message || 'Failed to ping database.');
+      setDbMessage(errorMessage(e) || 'Failed to ping database.');
     }
   };
+
+  useEffect(() => {
+    dbManager.getSetting<LLMConfig>('llm_config', {
+      provider: 'sandbox', model: 'IpHire Sandbox Expert', apiKey: '', temperature: 0.7, maxTokens: 2000,
+    }).then(setConfig);
+    dbManager.getSetting<string>('jooble_api_key', '').then(setJoobleKey);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- checks once; state is set after the reply
+    checkDbConnection();
+  }, []);
 
   const handleSyncCloud = async () => {
     setSyncing(true);
@@ -75,7 +77,7 @@ export function SettingsBYOK() {
 
   const setProvider = (provider: string) => {
     const models = AVAILABLE_MODELS[provider] ?? [];
-    setConfig(c => ({ ...c, provider: provider as any, model: models[0] ?? '' }));
+    setConfig(c => ({ ...c, provider: provider as LLMConfig['provider'], model: models[0] ?? '' }));
     setResult(null);
   };
 

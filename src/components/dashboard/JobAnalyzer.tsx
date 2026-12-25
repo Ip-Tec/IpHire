@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { dbManager, Resume } from '@/lib/db';
-import { streamChat } from '@/lib/llm';
+import { streamChat, ChatConfig } from '@/lib/llm';
 import { Briefcase, Sparkles, Loader2, Award, AlertCircle } from 'lucide-react';
 
 export function JobAnalyzer() {
@@ -28,7 +28,7 @@ export function JobAnalyzer() {
 
     const resume = resumes.find(r => r.id === resumeId);
     const resumeText = resume?.content ?? 'No resume provided.';
-    const config = await dbManager.getSetting('llm_config', { provider: 'sandbox' });
+    const config = await dbManager.getSetting<ChatConfig>('llm_config', { provider: 'sandbox' });
 
     const prompt = `Analyze this job description against the resume.
 
@@ -50,7 +50,7 @@ Then provide:
     let acc = '';
     await streamChat(
       [{ role: 'user', content: prompt }],
-      config as any,
+      config,
       chunk => {
         acc += chunk;
         setReport(acc);
@@ -166,7 +166,7 @@ Then provide:
                     <Award className="h-8 w-8 text-border" />
                   </div>
                   <p className="text-sm font-semibold text-foreground">No report yet</p>
-                  <p className="text-xs text-muted-foreground max-w-xs">Fill in the job details and click "Analyze Alignment" to get a compatibility report.</p>
+                  <p className="text-xs text-muted-foreground max-w-xs">Fill in the job details and click &quot;Analyze Alignment&quot; to get a compatibility report.</p>
                 </div>
               )}
             </div>

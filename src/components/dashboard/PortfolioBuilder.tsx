@@ -39,13 +39,6 @@ export const PortfolioBuilder: React.FC = () => {
     init();
   }, []);
 
-  useEffect(() => {
-    if (activeResume) {
-      generatePortfolioHtml();
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeResume, theme, primaryColor, backgroundColor, fontFamily]);
-
   const handleResumeChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const id = e.target.value;
     setSelectedResumeId(id);
@@ -222,6 +215,14 @@ export const PortfolioBuilder: React.FC = () => {
 
     setHtmlCode(compiledCode);
   };
+
+  useEffect(() => {
+    if (activeResume) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- rebuilds the page when its settings change
+      generatePortfolioHtml();
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeResume, theme, primaryColor, backgroundColor, fontFamily]);
 
   const handleDownload = () => {
     if (!htmlCode) return;

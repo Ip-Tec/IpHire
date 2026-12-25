@@ -66,7 +66,12 @@ export default function DashboardPage() {
 
   // Notification state
   type Notif = { id: string; type: 'job' | 'reminder' | 'system'; title: string; body: string; time: string; read: boolean };
-  const [notifications, setNotifications] = useState<Notif[]>([]);
+  const [notifications, setNotifications] = useState<Notif[]>([
+    { id: 'n1', type: 'job',      title: '12 new jobs matched',   body: 'Frontend roles on Jooble match your profile keywords.', time: 'Just now', read: false },
+    { id: 'n2', type: 'reminder', title: 'Interview in 2 hours',  body: 'Mock session: Senior Engineer at Acme Corp.', time: '1h ago', read: false },
+    { id: 'n3', type: 'system',   title: 'ATS Score improved',   body: 'Your resume score rose to 82/100 after last edit.', time: '3h ago', read: true },
+    { id: 'n4', type: 'job',      title: 'Community clip added', body: 'A user clipped a Staff Engineer role at Stripe.', time: 'Yesterday', read: true },
+  ]);
   const [showNotifs, setShowNotifs] = useState(false);
   const unreadCount = notifications.filter(n => !n.read).length;
 
@@ -175,16 +180,6 @@ export default function DashboardPage() {
       if (list.length > 0) setActiveResume(list[0]);
     });
   }, [activePage]);
-
-  // Seed demo notifications once
-  useEffect(() => {
-    setNotifications([
-      { id: 'n1', type: 'job',      title: '12 new jobs matched',   body: 'Frontend roles on Jooble match your profile keywords.', time: 'Just now', read: false },
-      { id: 'n2', type: 'reminder', title: 'Interview in 2 hours',  body: 'Mock session: Senior Engineer at Acme Corp.', time: '1h ago', read: false },
-      { id: 'n3', type: 'system',   title: 'ATS Score improved',   body: 'Your resume score rose to 82/100 after last edit.', time: '3h ago', read: true },
-      { id: 'n4', type: 'job',      title: 'Community clip added', body: 'A user clipped a Staff Engineer role at Stripe.', time: 'Yesterday', read: true },
-    ]);
-  }, []);
 
   const renderPanel = () => {
     if (status === 'loading' || status === 'unauthenticated') {

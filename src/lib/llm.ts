@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/utils';
 export interface LLMConfig {
   provider: 'sandbox' | 'openai' | 'anthropic' | 'gemini' | 'deepseek' | 'openrouter' | 'nvidia' | 'local';
   model: string;
@@ -6,12 +7,15 @@ export interface LLMConfig {
   maxTokens: number;
 }
 
+/** Saved AI settings; everything but the provider may be missing in sandbox mode. */
+export type ChatConfig = Pick<LLMConfig, 'provider'> & Partial<LLMConfig>;
+
 export async function streamChat(
   messages: { role: 'user' | 'assistant'; content: string }[],
-  config: LLMConfig,
+  config: ChatConfig,
   onChunk: (text: string) => void,
   onDone: () => void,
-  onError: (err: any) => void
+  onError: (err: Error) => void
 ): Promise<void> {
   try {
     const response = await fetch('/api/chat', {
@@ -71,8 +75,8 @@ export async function streamChat(
       }
     }
     onDone();
-  } catch (err: any) {
-    onError(err);
+  } catch (err) {
+    onError(err instanceof Error ? err : new Error(String(err)));
   }
 }
 
@@ -110,8 +114,8 @@ export async function testConnection(config: LLMConfig): Promise<{ success: bool
     }
 
     return { success: true, message: 'Connected and authenticated successfully!' };
-  } catch (err: any) {
-    return { success: false, message: err.message || 'Network error' };
+  } catch (err) {
+    return { success: false, message: errorMessage(err) || 'Network error' };
   }
 }
 export const AVAILABLE_MODELS: Record<string, string[]> = {
