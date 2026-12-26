@@ -1,35 +1,27 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useSyncExternalStore } from 'react';
 import { Sun, Moon } from 'lucide-react';
 
+// The 'dark' class on <html> is the single record of the current theme
+const hasDarkClass = () => document.documentElement.classList.contains('dark');
+
+function onThemeChange(notify: () => void) {
+  const observer = new MutationObserver(notify);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+  return () => observer.disconnect();
+}
+
 export const ThemeToggle: React.FC = () => {
-  const [isDark, setIsDark] = useState<boolean>(false);
+  const isDark = useSyncExternalStore(onThemeChange, hasDarkClass, () => false);
 
   useEffect(() => {
-    // Check local storage or class on html tag
-    const isDarkTheme = document.documentElement.classList.contains('dark') || 
-      localStorage.getItem('theme') === 'dark';
-    
-    if (isDarkTheme) {
-      document.documentElement.classList.add('dark');
-      setIsDark(true);
-    } else {
-      document.documentElement.classList.remove('dark');
-      setIsDark(false);
-    }
+    if (localStorage.getItem('theme') === 'dark') document.documentElement.classList.add('dark');
   }, []);
 
   const toggleTheme = () => {
-    if (isDark) {
-      document.documentElement.classList.remove('dark');
-      localStorage.setItem('theme', 'light');
-      setIsDark(false);
-    } else {
-      document.documentElement.classList.add('dark');
-      localStorage.setItem('theme', 'dark');
-      setIsDark(true);
-    }
+    document.documentElement.classList.toggle('dark', !isDark);
+    localStorage.setItem('theme', isDark ? 'light' : 'dark');
   };
 
   return (

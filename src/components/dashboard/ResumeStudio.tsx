@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useRef } from 'react';
 import { dbManager, Resume } from '@/lib/db';
-import { streamChat } from '@/lib/llm';
+import { streamChat, ChatConfig } from '@/lib/llm';
 import { FileText, Plus, Trash2, Layout, Award, Download, Printer, Edit3, Loader2, CheckCircle } from 'lucide-react';
 
 const STARTER = `# ALEX RIVERA
@@ -86,11 +86,11 @@ export function ResumeStudio() {
   const runAts = async () => {
     if (!active) return;
     setScoring(true); setFeedback('');
-    const config = await dbManager.getSetting('llm_config', { provider: 'sandbox' });
+    const config = await dbManager.getSetting<ChatConfig>('llm_config', { provider: 'sandbox' });
     let acc = '';
     await streamChat(
       [{ role: 'user', content: `Analyze this resume for ATS quality. First line: "SCORE: X". Then detailed analysis.\n\n${active.content}` }],
-      config as any,
+      config,
       chunk => { acc += chunk; setFeedback(acc); },
       async () => {
         const scoreMatch = acc.match(/SCORE:\s*(\d+)/i);

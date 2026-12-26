@@ -3,6 +3,11 @@ import { getDbPool } from "@/lib/tidb";
 import { createChatResponse } from "@/lib/chatService";
 import { requireUser } from "@/lib/requireUser";
 import crypto from "crypto";
+import { errorMessage } from "@/lib/utils";
+import type { RowDataPacket } from "mysql2/promise";
+import type { SavedSettings } from "@/lib/userData";
+import type { JoobleJob, MuseJob } from "@/lib/jobBoards";
+import type { Job } from "@/lib/db";
 
 async function getChatResponseText(stream: ReadableStream): Promise<string> {
   const reader = stream.getReader();
@@ -39,7 +44,7 @@ async function getChatResponseText(stream: ReadableStream): Promise<string> {
   return text;
 }
 
-function parseJSONResponse(rawText: string): any {
+function parseJSONResponse(rawText: string): { score?: unknown; reasoning?: string } {
   let cleanText = rawText.trim();
   
   // Remove markdown code fences if present
@@ -95,8 +100,8 @@ export async function POST() {
     log("Starting Auto-Pilot job search run.");
     
     // 1. Fetch user profile, llm config and jooble key from settings
-    const [settingsRows]: any = await db.query("SELECT * FROM user_settings WHERE userId = ?", [userId]);
-    const settingsMap = (settingsRows || []).reduce((acc: any, row: any) => {
+    const [settingsRows] = await db.query<RowDataPacket[]>("SELECT * FROM user_settings WHERE userId = ?", [userId]);
+    const settingsMap = (settingsRows || []).reduce<SavedSettings>((acc, row) => {
       try {
         acc[row.key] = JSON.parse(row.value);
       } catch {
@@ -113,7 +118,7 @@ export async function POST() {
     log(`Loaded LLM config provider: ${llmConfig.provider}`);
 
     // 2. Fetch the latest resume
-    const [resumeRows]: any = await db.query("SELECT * FROM user_resumes WHERE userId = ? ORDER BY createdAt DESC LIMIT 1", [userId]);
+    const [resumeRows] = await db.query<RowDataPacket[]>("SELECT * FROM user_resumes WHERE userId = ? ORDER BY createdAt DESC LIMIT 1", [userId]);
     const resume = resumeRows?.[0];
     const resumeContent = resume ? resume.content : "No resume uploaded yet.";
     if (!resume) {
@@ -145,7 +150,7 @@ export async function POST() {
  
     log(`Searching for "${keywords}" in "${location}"`);
 
-    let jobsList: any[] = [];
+    let jobsList: Omit<Job, "createdAt">[] = [];
 
     // Attempt Jooble search first
     if (joobleKey) {
@@ -163,7 +168,7 @@ export async function POST() {
 
         if (joobleRes.ok) {
           const joobleData = await joobleRes.json();
-          jobsList = (joobleData.jobs || []).map((item: any) => {
+          jobsList = (joobleData.jobs || []).map((item: JoobleJob) => {
             const desc = item.snippet || "";
             const techStack: string[] = [];
             const commonKeywords = [
@@ -194,8 +199,8 @@ export async function POST() {
         } else {
           log(`Jooble search failed with status ${joobleRes.status}. Trying fallback search...`);
         }
-      } catch (err: any) {
-        log(`Jooble search encountered an error: ${err.message}. Trying fallback search...`);
+      } catch (err) {
+        log(`Jooble search encountered an error: ${errorMessage(err)}. Trying fallback search...`);
       }
     }
 
@@ -228,7 +233,7 @@ export async function POST() {
         const res = await fetch(url, { headers: { Accept: "application/json" } });
         if (res.ok) {
           const data = await res.json();
-          jobsList = (data.results || []).map((item: any) => {
+          jobsList = (data.results || []).map((item: MuseJob) => {
             const desc = item.contents || "";
             const techStack: string[] = [];
             const commonKeywords = [
@@ -259,8 +264,8 @@ export async function POST() {
         } else {
           log(`The Muse search failed with status ${res.status}`);
         }
-      } catch (err: any) {
-        log(`Fallback search error: ${err.message}`);
+      } catch (err) {
+        log(`Fallback search error: ${errorMessage(err)}`);
       }
     }
 
@@ -276,8 +281,8 @@ export async function POST() {
     }
 
     // 4. Filter jobs already evaluated
-    const [existingAutopilotJobs]: any = await db.query("SELECT jobId FROM user_autopilot_jobs WHERE userId = ?", [userId]);
-    const evaluatedIds = new Set((existingAutopilotJobs || []).map((j: any) => j.jobId));
+    const [existingAutopilotJobs] = await db.query<RowDataPacket[]>("SELECT jobId FROM user_autopilot_jobs WHERE userId = ?", [userId]);
+    const evaluatedIds = new Set((existingAutopilotJobs || []).map((j) => j.jobId));
     
     const unexaminedJobs = jobsList.filter(j => !evaluatedIds.has(j.id));
     log(`Filtered out already-evaluated jobs. ${unexaminedJobs.length} new jobs to process.`);
@@ -341,14 +346,14 @@ Your output MUST be a JSON object ONLY on a single line containing exactly:
               const parsed = parseJSONResponse(rawText);
               score = typeof parsed.score === "number" ? parsed.score : 50;
               reasoning = parsed.reasoning || "AI analyzed match.";
-            } catch (parseErr: any) {
-              log(`Failed to parse AI response JSON: "${rawText}". Error: ${parseErr.message}`);
+            } catch (parseErr) {
+              log(`Failed to parse AI response JSON: "${rawText}". Error: ${errorMessage(parseErr)}`);
             }
           } else {
             log(`AI chat call failed with status ${chatRes.status}`);
           }
-        } catch (err: any) {
-          log(`AI scoring error for ${job.title}: ${err.message}`);
+        } catch (err) {
+          log(`AI scoring error for ${job.title}: ${errorMessage(err)}`);
         }
       } else {
         // Fallback scoring for Sandbox Mode based on simple keyword search
@@ -432,8 +437,8 @@ Your output MUST be a JSON object ONLY on a single line containing exactly:
       jobsFound: matchCount
     });
 
-  } catch (error: any) {
-    log(`Critical run failure: ${error.message}`);
+  } catch (error) {
+    log(`Critical run failure: ${errorMessage(error)}`);
     // Attempt update status
     try {
       await db.query("UPDATE user_autopilot_runs SET status = ?, logs = ? WHERE id = ? AND userId = ?", [
@@ -444,7 +449,7 @@ Your output MUST be a JSON object ONLY on a single line containing exactly:
       ]);
     } catch {}
 
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: errorMessage(error) }, { status: 500 });
   }
 }
 
@@ -456,13 +461,13 @@ export async function GET() {
     const db = getDbPool();
     
     // Fetch runs history
-    const [runs]: any = await db.query(
+    const [runs] = await db.query<RowDataPacket[]>(
       "SELECT * FROM user_autopilot_runs WHERE userId = ? ORDER BY createdAt DESC LIMIT 10",
       [userId]
     );
 
     // Fetch matched autopilot jobs that are pending review
-    const [jobs]: any = await db.query(
+    const [jobs] = await db.query<RowDataPacket[]>(
       `SELECT aj.*, sj.location, sj.salary, sj.remote, sj.jobType, sj.description, sj.techStack, sj.url 
        FROM user_autopilot_jobs aj 
        JOIN user_saved_jobs sj ON aj.jobId = sj.id AND aj.userId = sj.userId 
@@ -471,7 +476,7 @@ export async function GET() {
       [userId]
     );
 
-    const parsedJobs = (jobs || []).map((j: any) => {
+    const parsedJobs = (jobs || []).map((j) => {
       try {
         j.techStack = JSON.parse(j.techStack);
       } catch {
@@ -485,7 +490,7 @@ export async function GET() {
       return j;
     });
 
-    const parsedRuns = (runs || []).map((r: any) => {
+    const parsedRuns = (runs || []).map((r) => {
       try {
         r.logs = JSON.parse(r.logs);
       } catch {
@@ -499,9 +504,9 @@ export async function GET() {
       runs: parsedRuns,
       jobs: parsedJobs
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error("Autopilot GET API error:", error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: errorMessage(error) }, { status: 500 });
   }
 }
 

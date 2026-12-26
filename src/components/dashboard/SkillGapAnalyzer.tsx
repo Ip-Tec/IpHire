@@ -2,8 +2,9 @@
 
 import React, { useState, useEffect } from 'react';
 import { dbManager, Resume, Job } from '@/lib/db';
-import { streamChat } from '@/lib/llm';
+import { streamChat, ChatConfig } from '@/lib/llm';
 import { CheckSquare, AlertTriangle, Sparkles, Loader2, BookOpen, Clock, Award, Hammer, Lightbulb } from 'lucide-react';
+import { errorMessage } from '@/lib/utils';
 
 export const SkillGapAnalyzer: React.FC = () => {
   const [resumes, setResumes] = useState<Resume[]>([]);
@@ -65,7 +66,7 @@ export const SkillGapAnalyzer: React.FC = () => {
 
     const activeResume = resumes.find(r => r.id === selectedResumeId);
     const resumeText = activeResume?.content || 'No resume content available.';
-    const config = await dbManager.getSetting('llm_config', { provider: 'sandbox' });
+    const config = await dbManager.getSetting<ChatConfig>('llm_config', { provider: 'sandbox' });
 
     const prompt = `Perform a comprehensive career Skill Gap Analysis.
 User Resume:
@@ -89,7 +90,7 @@ Then write detailed markdown blocks for:
     try {
       await streamChat(
         [{ role: 'user', content: prompt }],
-        config as any,
+        config,
         (chunk) => {
           accumulated += chunk;
           setReportText(accumulated);
@@ -108,8 +109,8 @@ Then write detailed markdown blocks for:
           setAnalyzing(false);
         }
       );
-    } catch (err: any) {
-      setReportText(`Error starting analysis: ${err.message}`);
+    } catch (err) {
+      setReportText(`Error starting analysis: ${errorMessage(err)}`);
       setAnalyzing(false);
     }
   };
@@ -119,7 +120,7 @@ Then write detailed markdown blocks for:
     if (!reportText) return null;
     const lines = reportText.split('\n');
     let timeEstimation = '';
-    let processedReport: React.ReactNode[] = [];
+    const processedReport: React.ReactNode[] = [];
 
     // Filter out specific tokens like SCORE and TIME, formatting sections
     lines.forEach((line, i) => {

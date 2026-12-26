@@ -1,4 +1,5 @@
 import mysql from 'mysql2/promise';
+import { errorMessage } from '@/lib/utils';
 
 let pool: mysql.Pool | null = null;
 
@@ -36,9 +37,9 @@ export function getDbPool(): mysql.Pool {
 export async function testDbConnection(): Promise<{ success: boolean; message: string }> {
   try {
     const db = getDbPool();
-    const [rows] = await db.query('SELECT 1 + 1 AS result');
-    return { success: true, message: `Connected to database successfully. Result: ${(rows as any)[0]?.result}` };
-  } catch (e: any) {
-    return { success: false, message: e.message || 'Unknown database connection error.' };
+    const [rows] = await db.query<mysql.RowDataPacket[]>('SELECT 1 + 1 AS result');
+    return { success: true, message: `Connected to database successfully. Result: ${rows[0]?.result}` };
+  } catch (e) {
+    return { success: false, message: errorMessage(e) || 'Unknown database connection error.' };
   }
 }

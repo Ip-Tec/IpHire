@@ -1,4 +1,5 @@
 import { getSession } from 'next-auth/react';
+import { errorMessage } from '@/lib/utils';
 
 export interface UserProfile {
   name: string;
@@ -449,16 +450,16 @@ class IndexedDBManager {
     this.syncCloud().catch(err => console.error("Auto-sync job deletion failed:", err));
   }
 
-  public async getAllSettings(): Promise<Record<string, any>> {
+  public async getAllSettings(): Promise<Record<string, unknown>> {
     try {
       const store = await this.getStore('settings', 'readonly');
       return new Promise((resolve) => {
-        const res: Record<string, any> = {};
+        const res: Record<string, unknown> = {};
         const request = store.openCursor();
-        request.onsuccess = (e: any) => {
-          const cursor = e.target.result;
+        request.onsuccess = () => {
+          const cursor = request.result;
           if (cursor) {
-            res[cursor.primaryKey] = cursor.value;
+            res[String(cursor.primaryKey)] = cursor.value;
             cursor.continue();
           } else {
             resolve(res);
@@ -595,9 +596,9 @@ class IndexedDBManager {
       }
 
       return { success: true, message: 'Data synced with TiDB Cloud successfully.' };
-    } catch (e: any) {
+    } catch (e) {
       console.error('syncCloud error:', e);
-      return { success: false, message: e.message || 'Sync failed.' };
+      return { success: false, message: errorMessage(e) || 'Sync failed.' };
     }
   }
 }

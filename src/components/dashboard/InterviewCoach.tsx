@@ -2,10 +2,23 @@
 
 import React, { useState, useEffect } from 'react';
 import { dbManager } from '@/lib/db';
-import { streamChat } from '@/lib/llm';
+import { streamChat, ChatConfig } from '@/lib/llm';
 import { MessageSquare, ShieldAlert, Sparkles, Loader2, Play, Award, Code, Compass, HelpCircle, Mic, MicOff, Volume2 } from 'lucide-react';
+import { errorMessage } from '@/lib/utils';
 
 type CoachMode = 'hr' | 'tech' | 'coding' | 'mock';
+
+// Speech recognition is not in TypeScript's browser types yet
+interface SpeechRecognizer {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: (event: { results: { transcript: string }[][] }) => void;
+  onerror: () => void;
+  onend: () => void;
+  start: () => void;
+}
+type SpeechWindow = Window & Partial<Record<'SpeechRecognition' | 'webkitSpeechRecognition', new () => SpeechRecognizer>>;
 
 export const InterviewCoach: React.FC = () => {
   const [mode, setMode] = useState<CoachMode>('hr');
@@ -41,13 +54,14 @@ export const InterviewCoach: React.FC = () => {
   };
 
   const startListening = (onResult: (transcript: string) => void) => {
-    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    const speechWindow = window as SpeechWindow;
+    const SpeechRecognition = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
     if (!SpeechRecognition) return;
     const recognition = new SpeechRecognition();
     recognition.lang = 'en-US';
     recognition.interimResults = false;
     recognition.maxAlternatives = 1;
-    recognition.onresult = (e: any) => {
+    recognition.onresult = (e) => {
       const transcript = e.results[0][0].transcript;
       onResult(transcript);
       setIsListening(false);
@@ -65,6 +79,7 @@ Expected output: 34`;
 
   useEffect(() => {
     if (mode === 'coding') {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- switching mode resets the session
       setAnswerInput(`function getSecondLargest(arr) {
   // Write your code here
   
@@ -85,7 +100,7 @@ Expected output: 34`;
     setReviewResult('');
     setAnswerInput('');
 
-    const config = await dbManager.getSetting('llm_config', { provider: 'sandbox' });
+    const config = await dbManager.getSetting<ChatConfig>('llm_config', { provider: 'sandbox' });
     const prompt = `Generate ONE realistic ${mode === 'hr' ? 'HR behavioral' : 'technical'} interview question for a ${roleTitle} position at ${company}. 
 Just return the question itself inside double quotes. Do not add other chat context.`;
 
@@ -93,7 +108,7 @@ Just return the question itself inside double quotes. Do not add other chat cont
     try {
       await streamChat(
         [{ role: 'user', content: prompt }],
-        config as any,
+        config,
         (chunk) => {
           accumulated += chunk;
           setQuestion(accumulated);
@@ -106,8 +121,8 @@ Just return the question itself inside double quotes. Do not add other chat cont
           setLoadingQuestion(false);
         }
       );
-    } catch (e: any) {
-      setQuestion(`Error: ${e.message}`);
+    } catch (e) {
+      setQuestion(`Error: ${errorMessage(e)}`);
       setLoadingQuestion(false);
     }
   };
@@ -118,7 +133,7 @@ Just return the question itself inside double quotes. Do not add other chat cont
     setReviewing(true);
     setReviewResult('');
 
-    const config = await dbManager.getSetting('llm_config', { provider: 'sandbox' });
+    const config = await dbManager.getSetting<ChatConfig>('llm_config', { provider: 'sandbox' });
     const prompt = mode === 'coding'
       ? `Verify this code submission for the challenge:
 Challenge prompt:
@@ -138,7 +153,7 @@ Grade my response from 1 to 5. Rate impact and STAR framework adherence (for HR)
     try {
       await streamChat(
         [{ role: 'user', content: prompt }],
-        config as any,
+        config,
         (chunk) => {
           accumulated += chunk;
           setReviewResult(accumulated);
@@ -151,8 +166,8 @@ Grade my response from 1 to 5. Rate impact and STAR framework adherence (for HR)
           setReviewing(false);
         }
       );
-    } catch (e: any) {
-      setReviewResult(`Error triggering AI review: ${e.message}`);
+    } catch (e) {
+      setReviewResult(`Error triggering AI review: ${errorMessage(e)}`);
       setReviewing(false);
     }
   };
@@ -163,7 +178,7 @@ Grade my response from 1 to 5. Rate impact and STAR framework adherence (for HR)
     setMockHistory([]);
     setMockGenerating(true);
 
-    const config = await dbManager.getSetting('llm_config', { provider: 'sandbox' });
+    const config = await dbManager.getSetting<ChatConfig>('llm_config', { provider: 'sandbox' });
     const prompt = `Act as an interviewer for a ${roleTitle} role at ${company}.
 Welcomes the candidate warmly, introduces yourself, and asks the FIRST question. Keep it concise (under 2 sentences).`;
 
@@ -171,7 +186,7 @@ Welcomes the candidate warmly, introduces yourself, and asks the FIRST question.
     try {
       await streamChat(
         [{ role: 'user', content: prompt }],
-        config as any,
+        config,
         (chunk) => {
           accumulated += chunk;
         },
@@ -186,8 +201,8 @@ Welcomes the candidate warmly, introduces yourself, and asks the FIRST question.
           setMockGenerating(false);
         }
       );
-    } catch (e: any) {
-      setMockHistory([{ role: 'interviewer', text: `Error starting session: ${e.message}` }]);
+    } catch (e) {
+      setMockHistory([{ role: 'interviewer', text: `Error starting session: ${errorMessage(e)}` }]);
       setMockGenerating(false);
     }
   };
@@ -201,7 +216,7 @@ Welcomes the candidate warmly, introduces yourself, and asks the FIRST question.
     setMockHistory(updatedHistory);
     setMockGenerating(true);
 
-    const config = await dbManager.getSetting('llm_config', { provider: 'sandbox' });
+    const config = await dbManager.getSetting<ChatConfig>('llm_config', { provider: 'sandbox' });
     
     // Construct prompt containing previous interview context
     const isSessionClosing = updatedHistory.filter(h => h.role === 'interviewer').length >= 3;
@@ -220,7 +235,7 @@ Read the candidate's last answer, acknowledge briefly, and ask the next follow-u
     try {
       await streamChat(
         [{ role: 'user', content: prompt }],
-        config as any,
+        config,
         (chunk) => {
           accumulated += chunk;
         },
@@ -235,8 +250,8 @@ Read the candidate's last answer, acknowledge briefly, and ask the next follow-u
           setMockGenerating(false);
         }
       );
-    } catch (e: any) {
-      setMockHistory([...updatedHistory, { role: 'interviewer', text: `Error: ${e.message}` }]);
+    } catch (e) {
+      setMockHistory([...updatedHistory, { role: 'interviewer', text: `Error: ${errorMessage(e)}` }]);
       setMockGenerating(false);
     }
   };
@@ -401,7 +416,7 @@ Read the candidate's last answer, acknowledge briefly, and ask the next follow-u
                   <div className="flex flex-col items-center justify-center py-20 text-center text-muted-foreground space-y-2">
                     <MessageSquare className="h-10 w-10 text-border" />
                     <p className="text-sm font-semibold text-foreground">Interactive Simulation Ready</p>
-                    <p className="text-xs max-w-xs leading-relaxed">Click "Start Mock Interview" in the panel to launch a conversational 4-stage AI interview simulation.</p>
+                    <p className="text-xs max-w-xs leading-relaxed">Click &quot;Start Mock Interview&quot; in the panel to launch a conversational 4-stage AI interview simulation.</p>
                   </div>
                 )}
                 {mockGenerating && (
@@ -509,7 +524,7 @@ Read the candidate's last answer, acknowledge briefly, and ask the next follow-u
                   <div className="flex flex-col items-center justify-center py-20 text-center text-muted-foreground">
                     <Compass className="h-10 w-10 text-border mb-2" />
                     <p className="text-sm font-semibold text-foreground">Practice Deck Idle</p>
-                    <p className="text-xs max-w-xs mt-0.5">Click "Load Random Question" in the left config panel to pull a specialized practice prompt.</p>
+                    <p className="text-xs max-w-xs mt-0.5">Click &quot;Load Random Question&quot; in the left config panel to pull a specialized practice prompt.</p>
                   </div>
                 )}
 

@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { dbManager, Application, ApplicationStatus } from '@/lib/db';
 import { LayoutGrid, Table, Calendar as CalendarIcon, MapPin, DollarSign, Bookmark, ArrowRight, Trash2, Plus, Edit2, CheckSquare } from 'lucide-react';
+import { now } from '@/lib/utils';
 
 const COLUMNS: { id: ApplicationStatus; label: string; bg: string; text: string }[] = [
   { id: 'saved', label: 'Saved', bg: 'bg-slate-100 dark:bg-zinc-800/40', text: 'text-slate-700 dark:text-slate-300' },
@@ -46,14 +47,14 @@ export const AppTracker: React.FC = () => {
     if (!title.trim() || !company.trim()) return;
 
     const newApp: Application = {
-      id: `app-${Date.now()}`,
+      id: `app-${now()}`,
       title: title.trim(),
       company: company.trim(),
       location: location.trim() || 'Remote',
       salary: salary.trim() || 'Negotiable',
       remote,
       status,
-      dateApplied: status !== 'saved' ? Date.now() : undefined,
+      dateApplied: status !== 'saved' ? now() : undefined,
       notes: notes.trim()
     };
 
@@ -68,7 +69,7 @@ export const AppTracker: React.FC = () => {
     const updated = {
       ...app,
       status: nextStatus,
-      dateApplied: (nextStatus !== 'saved' && !app.dateApplied) ? Date.now() : app.dateApplied
+      dateApplied: (nextStatus !== 'saved' && !app.dateApplied) ? now() : app.dateApplied
     };
     await dbManager.saveApplication(updated);
     const list = await dbManager.getApplications();
@@ -261,7 +262,7 @@ export const AppTracker: React.FC = () => {
                   <label className="block mb-1 font-semibold text-muted-foreground">Pipeline Stage</label>
                   <select
                     value={status}
-                    onChange={e => setStatus(e.target.value as any)}
+                    onChange={e => setStatus(e.target.value as ApplicationStatus)}
                     className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-foreground focus:outline-none focus:ring-1 focus:ring-deepsea-500"
                   >
                     <option value="saved">Saved (Bookmarked)</option>
@@ -323,7 +324,7 @@ export const AppTracker: React.FC = () => {
               <label className="block font-bold text-muted-foreground mb-1">Status</label>
               <select
                 value={activeApp.status}
-                onChange={e => handleUpdateStatus(activeApp, e.target.value as any)}
+                onChange={e => handleUpdateStatus(activeApp, e.target.value as ApplicationStatus)}
                 className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-foreground focus:outline-none focus:ring-1 focus:ring-deepsea-500"
               >
                 {COLUMNS.map(c => (
@@ -428,7 +429,7 @@ export const AppTracker: React.FC = () => {
                       <select
                         onClick={e => e.stopPropagation()}
                         value={app.status}
-                        onChange={e => handleUpdateStatus(app, e.target.value as any)}
+                        onChange={e => handleUpdateStatus(app, e.target.value as ApplicationStatus)}
                         className="text-[9px] border border-border rounded bg-muted text-muted-foreground focus:outline-none p-0.5"
                       >
                         {COLUMNS.map(c => <option key={c.id} value={c.id}>Move: {c.label}</option>)}

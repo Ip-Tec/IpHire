@@ -3,6 +3,9 @@ import { getDbPool } from "@/lib/tidb";
 import { createChatResponse } from "@/lib/chatService";
 import { requireUser } from "@/lib/requireUser";
 import crypto from "crypto";
+import { errorMessage } from "@/lib/utils";
+import type { RowDataPacket } from "mysql2/promise";
+import type { SavedSettings } from "@/lib/userData";
 
 async function getChatResponseText(stream: ReadableStream): Promise<string> {
   const reader = stream.getReader();
@@ -53,7 +56,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Fetch the autopilot job and associated saved job
-    const [autoJobRows]: any = await db.query(
+    const [autoJobRows] = await db.query<RowDataPacket[]>(
       "SELECT aj.*, sj.description, sj.url as jobUrl, sj.location, sj.salary, sj.remote FROM user_autopilot_jobs aj JOIN user_saved_jobs sj ON aj.jobId = sj.id AND aj.userId = sj.userId WHERE aj.id = ? AND aj.userId = ?",
       [autopilotJobId, userId]
     );
@@ -104,8 +107,8 @@ export async function POST(req: NextRequest) {
 
     if (action === "draft") {
       // Fetch settings map
-      const [settingsRows]: any = await db.query("SELECT * FROM user_settings WHERE userId = ?", [userId]);
-      const settingsMap = (settingsRows || []).reduce((acc: any, row: any) => {
+      const [settingsRows] = await db.query<RowDataPacket[]>("SELECT * FROM user_settings WHERE userId = ?", [userId]);
+      const settingsMap = (settingsRows || []).reduce<SavedSettings>((acc, row) => {
         try {
           acc[row.key] = JSON.parse(row.value);
         } catch {
@@ -118,11 +121,11 @@ export async function POST(req: NextRequest) {
       const llmConfig = settingsMap.llm_config || { provider: "sandbox" };
 
       // Fetch resume
-      const [resumeRows]: any = await db.query("SELECT * FROM user_resumes WHERE userId = ? ORDER BY createdAt DESC LIMIT 1", [userId]);
+      const [resumeRows] = await db.query<RowDataPacket[]>("SELECT * FROM user_resumes WHERE userId = ? ORDER BY createdAt DESC LIMIT 1", [userId]);
       const resume = resumeRows?.[0];
       const resumeContent = resume ? resume.content : "";
 
-      let formFields: Record<string, string> = {
+      const formFields: Record<string, string> = {
         fullName: profile.name || "",
         email: profile.email || "",
         phone: profile.phone || "",
@@ -180,7 +183,7 @@ Your output MUST be a JSON object ONLY on a single line containing exactly these
               formFields.expectedSalary = parsed.expectedSalary || formFields.expectedSalary;
             }
           }
-        } catch (err: any) {
+        } catch (err) {
           console.error("AI drafting error:", err);
         }
       }
@@ -196,8 +199,8 @@ Your output MUST be a JSON object ONLY on a single line containing exactly these
     }
 
     return NextResponse.json({ success: false, error: "Invalid action" }, { status: 400 });
-  } catch (error: any) {
+  } catch (error) {
     console.error("Autopilot Apply API error:", error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: errorMessage(error) }, { status: 500 });
   }
 }

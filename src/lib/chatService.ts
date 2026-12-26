@@ -1,3 +1,6 @@
+import type { LLMConfig } from './llm';
+
+import { errorMessage } from '@/lib/utils';
 // System prompt that aligns the AI agent as IpHire's career expert
 const SYSTEM_PROMPT = `You are Antigravity, the elite Career AI Agent for IpHire. Your goal is to guide the user in securing jobs, polishing resumes, writing cover letters, and passing interviews.
 CRITICAL RULES:
@@ -80,8 +83,19 @@ Based on the job requirements, here is your compatibility breakdown:
 `
 };
 
+interface ChatTurn {
+  role: string;
+  content: string;
+}
+
+export interface ChatRequest {
+  messages: ChatTurn[];
+  config?: Partial<LLMConfig>;
+  systemPrompt?: string;
+}
+
 /** Sends a chat to the AI provider the user chose, with the user's own API key. Callers must check the login first. */
-export async function createChatResponse(body: any): Promise<Response> {
+export async function createChatResponse(body: ChatRequest): Promise<Response> {
   try {
     const { messages, config, systemPrompt } = body;
     
@@ -100,7 +114,7 @@ export async function createChatResponse(body: any): Promise<Response> {
     const activeSystemPrompt = systemPrompt !== undefined ? systemPrompt : SYSTEM_PROMPT;
     const apiMessages = [
       ...(activeSystemPrompt ? [{ role: 'system', content: activeSystemPrompt }] : []),
-      ...messages.map((m: any) => ({
+      ...messages.map((m) => ({
         role: m.role,
         content: m.content
       }))
@@ -156,7 +170,7 @@ export async function createChatResponse(body: any): Promise<Response> {
 
     if (provider === 'anthropic') {
       // Anthropic does not use standard OpenAI format, map roles accordingly
-      const anthropicMessages = messages.map((m: any) => ({
+      const anthropicMessages = messages.map((m) => ({
         role: m.role,
         content: m.content
       }));
@@ -196,7 +210,7 @@ export async function createChatResponse(body: any): Promise<Response> {
 
     if (provider === 'gemini') {
       // Google Gemini content model structure
-      const geminiContents = messages.map((m: any) => ({
+      const geminiContents = messages.map((m) => ({
         role: m.role === 'assistant' ? 'model' : 'user',
         parts: [{ text: m.content }]
       }));
@@ -239,14 +253,14 @@ export async function createChatResponse(body: any): Promise<Response> {
     }
 
     return new Response(JSON.stringify({ error: `Unsupported provider: ${provider}` }), { status: 400 });
-  } catch (err: any) {
+  } catch (err) {
     console.error('Error handling chat API request:', err);
-    return new Response(JSON.stringify({ error: err.message }), { status: 500 });
+    return new Response(JSON.stringify({ error: errorMessage(err) }), { status: 500 });
   }
 }
 
 // Sandbox streaming generator
-function handleSandboxResponse(messages: any[]) {
+function handleSandboxResponse(messages: ChatTurn[]) {
   const lastMsg = messages[messages.length - 1]?.content?.toLowerCase() || '';
   let responseText = MOCK_RESPONSES.default;
   
