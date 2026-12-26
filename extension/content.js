@@ -3,6 +3,7 @@
 (function () {
   let isFloatingButtonInjected = false;
   let activeData = null;
+  let statusText = null; // the panel's status area, once the panel exists
 
   // Run form detection on load and on DOM updates
   function init() {
@@ -205,13 +206,18 @@
       <button class="iphire-fill-btn" id="iphire-autofill-action">Apply Autofill Now</button>
     `;
 
-    container.appendChild(style);
-    container.appendChild(panel);
-    container.appendChild(btn);
+    // A closed shadow root keeps the page's own scripts away from the buttons and the panel.
+    const root = container.attachShadow({ mode: 'closed' });
+    root.appendChild(style);
+    root.appendChild(panel);
+    root.appendChild(btn);
     document.body.appendChild(container);
 
-    // Wire events
-    btn.addEventListener('click', () => {
+    statusText = panel.querySelector('#iphire-status-text');
+
+    // Wire events. Only a real click by the user counts, not one made by a script.
+    btn.addEventListener('click', (event) => {
+      if (!event.isTrusted) return;
       if (panel.style.display === 'none') {
         panel.style.display = 'flex';
         checkExtensionData();
@@ -224,13 +230,13 @@
       panel.style.display = 'none';
     });
 
-    panel.querySelector('#iphire-autofill-action').addEventListener('click', () => {
+    panel.querySelector('#iphire-autofill-action').addEventListener('click', (event) => {
+      if (!event.isTrusted) return;
       runAutofillProcess();
     });
   }
 
   function checkExtensionData() {
-    const statusText = document.getElementById('iphire-status-text');
     if (!statusText) return;
 
     statusText.innerText = 'Retrieving profile metrics…';
@@ -358,7 +364,6 @@
       }
     });
 
-    const statusText = document.getElementById('iphire-status-text');
     if (statusText) {
       statusText.innerHTML = `<span style="color:#0f766e;font-weight:bold;">🚀 Completed! Filled ${filledCount} fields automatically.</span>`;
     }

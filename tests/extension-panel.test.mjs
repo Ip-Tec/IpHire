@@ -24,8 +24,9 @@ function openPanel(storedData) {
     observe() {}
   }
   vm.runInNewContext(script, { document, window, chrome, MutationObserver, console });
-  document.body.querySelector('.iphire-btn').click();
-  return document.getElementById('iphire-status-text');
+  const panel = document.body.querySelector('#iphire-extension-trigger-root').insideShadow;
+  panel.querySelector('.iphire-btn').click();
+  return panel.querySelector('#iphire-status-text');
 }
 
 const stored = (name, resumes) => ({
