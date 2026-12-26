@@ -26,8 +26,8 @@
   ],
   "externally_connectable": {
     "matches": [
-      "*://localhost:*/*",
-      "*://iphire.ai/*"
+      "http://localhost:3000/*",
+      "https://iphire.vercel.app/*"
     ]
   }
 }
