@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { chatPanelHtml } from '@/lib/chatHtml';
 import { dbManager, ChatSession, ChatMessage, UserProfile } from '@/lib/db';
 import { streamChat } from '@/lib/llm';
 import {
@@ -195,34 +196,6 @@ export function GlobalChat() {
     }));
   };
 
-  const renderMarkdown = (text: string): string => {
-    return text
-      // Code blocks (``` ... ```)
-      .replace(/```([\s\S]*?)```/g, '<pre class="my-2 rounded-lg bg-muted p-3 text-[11px] overflow-x-auto font-mono"><code>$1</code></pre>')
-      // Inline code
-      .replace(/`([^`]+)`/g, '<code class="rounded bg-muted px-1 py-0.5 text-[11px] font-mono text-pink-500">$1</code>')
-      // H3 headers
-      .replace(/^### (.+)$/gm, '<h3 class="mt-3 mb-1 text-[13px] font-bold text-foreground">$1</h3>')
-      // H2 headers
-      .replace(/^## (.+)$/gm, '<h2 class="mt-3 mb-1 text-[14px] font-bold text-foreground">$1</h2>')
-      // H1 headers
-      .replace(/^# (.+)$/gm, '<h1 class="mt-3 mb-1 text-[15px] font-bold text-foreground">$1</h1>')
-      // Bold
-      .replace(/\*\*(.*?)\*\*/g, '<strong class="font-semibold text-foreground">$1</strong>')
-      // Italic
-      .replace(/\*(.*?)\*/g, '<em class="italic">$1</em>')
-      // Numbered lists
-      .replace(/^(\d+)\. (.+)$/gm, '<li class="ml-4 list-decimal text-[13px] text-muted-foreground my-0.5">$2</li>')
-      // Bullet lists
-      .replace(/^[-•] (.+)$/gm, '<li class="ml-4 list-disc text-[13px] text-muted-foreground my-0.5">$1</li>')
-      // Wrap consecutive <li> items in <ul>
-      .replace(/(<li[^>]*>.*<\/li>\n?)+/g, m => `<ul class="my-1 space-y-0.5">${m}</ul>`)
-      // Double newlines → paragraph breaks
-      .replace(/\n\n/g, '<br/><br/>')
-      // Single newlines → <br>
-      .replace(/\n/g, '<br/>');
-  };
-
   const renderContent = (text: string, msgId: string, isStreaming = false) => {
     let cleanText = text;
     let actionBlock: any = null;
@@ -235,7 +208,7 @@ export function GlobalChat() {
       } catch {}
     }
 
-    const html = renderMarkdown(cleanText);
+    const html = chatPanelHtml(cleanText);
 
     return (
       <div className="space-y-2">

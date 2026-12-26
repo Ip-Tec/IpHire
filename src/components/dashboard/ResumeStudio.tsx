@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useRef } from 'react';
+import { resumePrintPage, resumeWordPage } from '@/lib/resumeHtml';
 import { dbManager, Resume } from '@/lib/db';
 import { streamChat } from '@/lib/llm';
 import { FileText, Plus, Trash2, Layout, Award, Download, Printer, Edit3, Loader2, CheckCircle } from 'lucide-react';
@@ -119,31 +120,7 @@ export function ResumeStudio() {
     const css = templateCss[template];
     const win = window.open('', '_blank');
     if (!win) return;
-    win.document.write(`
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <meta charset="utf-8"/>
-          <title>${active.name}</title>
-          <style>
-            * { box-sizing: border-box; margin: 0; padding: 0; }
-            @page { size: A4; margin: 0; }
-            @media print {
-              body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-              .no-print { display: none !important; }
-            }
-            ${css}
-          </style>
-        </head>
-        <body>
-          <div class="no-print" style="background:#f0f0f0;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;font-family:system-ui,sans-serif;font-size:13px;">
-            <span>💡 Use <strong>Ctrl+P</strong> / <strong>⌘P</strong> and set destination to <strong>Save as PDF</strong> for best results.</span>
-            <button onclick="window.print()" style="background:#1b737a;color:white;border:none;padding:8px 16px;border-radius:6px;font-weight:600;cursor:pointer;">🖨️ Print / Save PDF</button>
-          </div>
-          <div class="resume">${html}</div>
-        </body>
-      </html>
-    `);
+    win.document.write(resumePrintPage(active.name, css, html));
     win.document.close();
   };
 
@@ -152,20 +129,7 @@ export function ResumeStudio() {
     const html = toHtml(active.content);
     const css = templateCss[template];
     // Creates an HTML file that Word can open and convert cleanly
-    const content = `
-      <html xmlns:o="urn:schemas-microsoft-com:office:office"
-            xmlns:w="urn:schemas-microsoft-com:office:word"
-            xmlns="http://www.w3.org/TR/REC-html40">
-        <head>
-          <meta charset="utf-8"/>
-          <title>${active.name}</title>
-          <style>${css}</style>
-        </head>
-        <body>
-          <div class="resume">${html}</div>
-        </body>
-      </html>
-    `;
+    const content = resumeWordPage(active.name, css, html);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([content], { type: 'application/msword' }));
     a.download = `${active.name.replace(/\s+/g, '_')}_v${active.version}.doc`;

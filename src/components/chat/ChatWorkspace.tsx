@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
+import { chatWorkspaceHtml } from '@/lib/chatHtml';
 import { dbManager, ChatSession, ChatMessage, AIMemory, Resume } from '@/lib/db';
 import { streamChat } from '@/lib/llm';
 import { parseResumeFile, SUPPORTED_EXTENSIONS, SUPPORTED_LABEL } from '@/lib/fileParser';
@@ -173,47 +174,6 @@ export function ChatWorkspace() {
     saveMemory({ ...memory, [type]: memory[type].filter((_, i) => i !== idx) });
   };
 
-  const renderContent = (text: string) => {
-    // Convert markdown to readable HTML
-    let html = text
-      // Code blocks
-      .replace(/```(\w*)\n?([\s\S]*?)```/g, (_m, lang, code) => {
-        const escapedCode = code.replace(/</g, '&lt;').replace(/>/g, '&gt;').trim();
-        return `<pre class="my-2 rounded-lg bg-neutral-900 p-3 text-xs font-mono text-neutral-100 overflow-x-auto whitespace-pre-wrap"><code>${escapedCode}</code></pre>`;
-      })
-      // Inline code
-      .replace(/`([^`]+)`/g, '<code class="rounded bg-deepsea-50 dark:bg-deepsea-950/40 px-1.5 py-0.5 text-[11px] font-mono text-deepsea-700 dark:text-deepsea-300">$1</code>')
-      // Headings (### > ## > #)
-      .replace(/^####\s+(.+)$/gm, '<h4 class="text-sm font-bold text-foreground mt-3 mb-1">$1</h4>')
-      .replace(/^###\s+(.+)$/gm, '<h3 class="text-sm font-bold text-foreground mt-3 mb-1">$1</h3>')
-      .replace(/^##\s+(.+)$/gm, '<h3 class="text-base font-bold text-foreground mt-4 mb-1.5">$1</h3>')
-      .replace(/^#\s+(.+)$/gm, '<h2 class="text-lg font-bold text-foreground mt-4 mb-2">$1</h2>')
-      // Horizontal rules
-      .replace(/^---$/gm, '<hr class="my-3 border-border/60" />')
-      // Bold + italic
-      .replace(/\*\*\*(.*?)\*\*\*/g, '<strong class="font-semibold"><em>$1</em></strong>')
-      .replace(/\*\*(.*?)\*\*/g, '<strong class="font-semibold text-foreground">$1</strong>')
-      .replace(/\*(.*?)\*/g, '<em>$1</em>')
-      // Numbered lists
-      .replace(/^(\d+)\.\s+(.+)$/gm, '<li class="ml-5 list-decimal text-foreground/90 leading-relaxed">$2</li>')
-      // Unordered lists (bullet + dash)
-      .replace(/^[\-\*]\s+(.+)$/gm, '<li class="ml-5 list-disc text-foreground/90 leading-relaxed">$1</li>')
-      // Links
-      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener" class="text-deepsea-600 dark:text-deepsea-400 underline hover:text-deepsea-700">$1</a>');
-
-    // Wrap consecutive <li> in <ul>/<ol>
-    html = html.replace(/(<li class="ml-5 list-disc[^"]*">[\s\S]*?<\/li>(?:\s*<li class="ml-5 list-disc[^"]*">[\s\S]*?<\/li>)*)/g, '<ul class="my-1.5 space-y-0.5">$1</ul>');
-    html = html.replace(/(<li class="ml-5 list-decimal[^"]*">[\s\S]*?<\/li>(?:\s*<li class="ml-5 list-decimal[^"]*">[\s\S]*?<\/li>)*)/g, '<ol class="my-1.5 space-y-0.5">$1</ol>');
-
-    // Convert remaining newlines to <br> (but not inside <pre> blocks)
-    html = html.replace(/\n/g, '<br />');
-    // Clean up excessive <br /> around block elements
-    html = html.replace(/<br \/>(\s*<(?:h[2-4]|pre|ul|ol|hr|li))/g, '$1');
-    html = html.replace(/(<\/(?:h[2-4]|pre|ul|ol|hr|li)>)\s*<br \/>/g, '$1');
-
-    return html;
-  };
-
   const totalMemory = Object.values(memory).flat().length;
 
   return (
@@ -261,7 +221,7 @@ export function ChatWorkspace() {
             ].join(' ')}>
               {m.role === 'assistant' ? (
               m.content
-                ? <div className="prose-chat" dangerouslySetInnerHTML={{ __html: renderContent(m.content) }} />
+                ? <div className="prose-chat" dangerouslySetInnerHTML={{ __html: chatWorkspaceHtml(m.content) }} />
                 : <div className="flex items-center gap-2 py-1">
                     <div className="flex gap-1">
                       <span className="h-2 w-2 rounded-full bg-deepsea-500 animate-bounce" style={{ animationDelay: '0ms' }} />
