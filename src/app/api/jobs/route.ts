@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireUser } from '@/lib/requireUser';
+import { errorMessage } from '@/lib/utils';
+import type { JoobleJob, MuseJob } from '@/lib/jobBoards';
 
 export async function GET(req: NextRequest) {
   try {
@@ -26,7 +28,7 @@ export async function GET(req: NextRequest) {
 
       if (joobleRes.ok) {
         const joobleData = await joobleRes.json();
-        const results = (joobleData.jobs || []).map((item: any) => {
+        const results = (joobleData.jobs || []).map((item: JoobleJob) => {
           const desc = item.snippet || '';
           const techStack: string[] = [];
           const keywords = [
@@ -94,7 +96,7 @@ export async function GET(req: NextRequest) {
     const data = await res.json();
     
     // Transform Muse results to our Job interface
-    const results = (data.results || []).map((item: any) => {
+    const results = (data.results || []).map((item: MuseJob) => {
       // Find clean tech stack/requirements tags based on description
       const desc = item.contents || '';
       const techStack: string[] = [];
@@ -125,8 +127,8 @@ export async function GET(req: NextRequest) {
     });
 
     return NextResponse.json({ results });
-  } catch (error: any) {
+  } catch (error) {
     console.error('Jobs API Router error:', error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: errorMessage(error) }, { status: 500 });
   }
 }

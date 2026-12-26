@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Bot, Mail, Lock, User, ArrowRight, Loader2 } from "lucide-react";
 import { signIn, useSession } from "next-auth/react";
+import { errorMessage } from "@/lib/utils";
 
 export default function RegisterPage() {
   const { status } = useSession();
@@ -54,8 +55,8 @@ export default function RegisterPage() {
         // A full page load, so nothing from a previous account stays in memory
         window.location.assign("/dashboard");
       }
-    } catch (err: any) {
-      setError(err.message || "An unexpected error occurred");
+    } catch (err) {
+      setError(errorMessage(err) || "An unexpected error occurred");
       setLoading(false);
     }
   };

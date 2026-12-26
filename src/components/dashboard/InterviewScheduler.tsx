@@ -2,8 +2,9 @@
 
 import React, { useState, useEffect } from 'react';
 import { dbManager, Interview } from '@/lib/db';
-import { streamChat } from '@/lib/llm';
+import { streamChat, ChatConfig } from '@/lib/llm';
 import { Calendar, MailOpen, Clock, Globe, Link as LinkIcon, User, CheckSquare, Download, Loader2, Sparkles, Plus, Trash2 } from 'lucide-react';
+import { now } from '@/lib/utils';
 
 export const InterviewScheduler: React.FC = () => {
   const [interviews, setInterviews] = useState<Interview[]>([]);
@@ -36,7 +37,7 @@ export const InterviewScheduler: React.FC = () => {
     setParsing(true);
     resetForm();
 
-    const config = await dbManager.getSetting('llm_config', { provider: 'sandbox' });
+    const config = await dbManager.getSetting<ChatConfig>('llm_config', { provider: 'sandbox' });
     const prompt = `Read this interview invitation email and extract key variables.
 Email Invitation:
 "${emailText}"
@@ -54,7 +55,7 @@ CHECKLIST: [Bullet points of suggested prep checklist items separated by commas]
     try {
       await streamChat(
         [{ role: 'user', content: prompt }],
-        config as any,
+        config,
         (chunk) => {
           accumulated += chunk;
         },
@@ -69,7 +70,7 @@ CHECKLIST: [Bullet points of suggested prep checklist items separated by commas]
           setParsing(false);
         }
       );
-    } catch (e: any) {
+    } catch (e) {
       console.error("AI stream error:", e);
       setParsing(false);
     }
@@ -106,10 +107,10 @@ CHECKLIST: [Bullet points of suggested prep checklist items separated by commas]
     if (!company.trim() || !position.trim()) return;
 
     // Convert date string input to Unix timestamp
-    const unixTimestamp = dateStr ? new Date(dateStr).getTime() : Date.now();
+    const unixTimestamp = dateStr ? new Date(dateStr).getTime() : now();
 
     const newInterview: Interview = {
-      id: `int-${Date.now()}`,
+      id: `int-${now()}`,
       company: company.trim(),
       position: position.trim(),
       dateTime: unixTimestamp,
@@ -117,7 +118,7 @@ CHECKLIST: [Bullet points of suggested prep checklist items separated by commas]
       meetingLink: meetingLink.trim() || 'Onsite',
       interviewer: interviewer.trim() || 'Hiring Manager',
       checklist,
-      createdAt: Date.now()
+      createdAt: now()
     };
 
     await dbManager.saveInterview(newInterview);

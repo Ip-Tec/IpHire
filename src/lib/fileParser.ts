@@ -45,7 +45,7 @@ async function parsePDF(file: File): Promise<string> {
     const page = await pdf.getPage(i);
     const content = await page.getTextContent();
     const text = content.items
-      .map((item: any) => item.str)
+      .map((item) => ('str' in item ? item.str : undefined))
       .join(' ');
     pages.push(text);
   }

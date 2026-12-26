@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import mammoth from "mammoth";
 import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
 import { requireUser } from "@/lib/requireUser";
+import { errorMessage } from "@/lib/utils";
 
 // Note: In Next.js API routes, pdfjs might complain about missing worker, 
 // but we only extract text so we can disable the worker.
@@ -29,7 +30,7 @@ export async function POST(req: NextRequest) {
       for (let i = 1; i <= pdf.numPages; i++) {
         const page = await pdf.getPage(i);
         const textContent = await page.getTextContent();
-        const pageText = textContent.items.map((item: any) => item.str).join(" ");
+        const pageText = textContent.items.map((item) => ("str" in item ? item.str : undefined)).join(" ");
         fullText += pageText + "\n";
       }
       text = fullText;
@@ -43,8 +44,8 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ success: true, text: text.trim().slice(0, 20000) }); // Limit to 20k chars
-  } catch (error: any) {
+  } catch (error) {
     console.error("Parse file error:", error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: errorMessage(error) }, { status: 500 });
   }
 }

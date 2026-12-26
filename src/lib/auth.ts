@@ -2,6 +2,7 @@ import { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import bcrypt from "bcrypt";
 import { getDbPool } from "./tidb";
+import type { RowDataPacket } from "mysql2/promise";
 
 
 export const authOptions: NextAuthOptions = {
@@ -18,7 +19,7 @@ export const authOptions: NextAuthOptions = {
         }
         const db = getDbPool();
 
-        const [rows]: any = await db.query("SELECT * FROM users WHERE email = ?", [credentials.email]);
+        const [rows] = await db.query<RowDataPacket[]>("SELECT * FROM users WHERE email = ?", [credentials.email]);
         const user = rows[0];
         
         if (!user) {
@@ -54,7 +55,7 @@ export const authOptions: NextAuthOptions = {
     },
     async session({ session, token }) {
       if (token && session.user) {
-        (session.user as any).id = token.id;
+        (session.user as { id?: unknown }).id = token.id;
       }
       return session;
     }

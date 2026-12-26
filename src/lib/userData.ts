@@ -1,15 +1,21 @@
-import type { Pool } from 'mysql2/promise';
+import type { Pool, RowDataPacket } from 'mysql2/promise';
 
 // Everything a person has saved. Every query here is limited to one userId.
+
+type Row = Record<string, unknown>;
+
+/** Saved settings by name. Their shape depends on the setting. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type SavedSettings = Record<string, any>;
 
 interface Collection {
   table: string;
   columns: string[];
-  toRow: (item: any) => Record<string, unknown>;
-  fromRow: (row: any) => any;
+  toRow: (item: Row) => Row;
+  fromRow: (row: Row) => Row;
 }
 
-const same = (value: any) => value;
+const same = (value: Row) => value;
 
 const collections: Record<string, Collection> = {
   resumes: {
@@ -28,7 +34,7 @@ const collections: Record<string, Collection> = {
     table: 'user_chats',
     columns: ['id', 'title', 'messages', 'createdAt', 'updatedAt'],
     toRow: (c) => ({ ...c, messages: JSON.stringify(c.messages) }),
-    fromRow: (c) => ({ ...c, messages: JSON.parse(c.messages) }),
+    fromRow: (c) => ({ ...c, messages: JSON.parse(c.messages as string) }),
   },
   applications: {
     table: 'user_applications',
@@ -54,17 +60,17 @@ const collections: Record<string, Collection> = {
       checklist: JSON.stringify(i.checklist || []),
       notes: i.notes || null,
     }),
-    fromRow: (i) => ({ ...i, checklist: JSON.parse(i.checklist) }),
+    fromRow: (i) => ({ ...i, checklist: JSON.parse(i.checklist as string) }),
   },
   savedJobs: {
     table: 'user_saved_jobs',
     columns: ['id', 'title', 'company', 'location', 'salary', 'remote', 'jobType', 'description', 'techStack', 'industry', 'url', 'createdAt'],
     toRow: (j) => ({ ...j, techStack: JSON.stringify(j.techStack || []), url: j.url || null }),
-    fromRow: (j) => ({ ...j, techStack: JSON.parse(j.techStack) }),
+    fromRow: (j) => ({ ...j, techStack: JSON.parse(j.techStack as string) }),
   },
 };
 
-export async function saveUserData(db: Pool, userId: string, data: any): Promise<void> {
+export async function saveUserData(db: Pool, userId: string, data: Row): Promise<void> {
   if (data.settings && typeof data.settings === 'object') {
     for (const [key, value] of Object.entries(data.settings)) {
       await db.query(
@@ -75,11 +81,12 @@ export async function saveUserData(db: Pool, userId: string, data: any): Promise
   }
 
   for (const [name, { table, columns, toRow }] of Object.entries(collections)) {
-    if (!Array.isArray(data[name])) continue;
+    const items = data[name];
+    if (!Array.isArray(items)) continue;
     const names = ['userId', ...columns].map((c) => `\`${c}\``).join(', ');
     const marks = ['userId', ...columns].map(() => '?').join(', ');
     const updates = columns.filter((c) => c !== 'id').map((c) => `\`${c}\` = VALUES(\`${c}\`)`).join(', ');
-    for (const item of data[name]) {
+    for (const item of items) {
       const row = toRow(item);
       await db.query(
         `INSERT INTO ${table} (${names}) VALUES (${marks}) ON DUPLICATE KEY UPDATE ${updates}`,
@@ -89,15 +96,15 @@ export async function saveUserData(db: Pool, userId: string, data: any): Promise
   }
 }
 
-export async function loadUserData(db: Pool, userId: string): Promise<Record<string, any>> {
-  const [settings] = await db.query('SELECT `key`, `value` FROM user_settings WHERE userId = ?', [userId]);
-  const data: Record<string, any> = {
-    settings: Object.fromEntries((settings as any[]).map((row) => [row.key, JSON.parse(row.value)])),
+export async function loadUserData(db: Pool, userId: string): Promise<Row> {
+  const [settings] = await db.query<RowDataPacket[]>('SELECT `key`, `value` FROM user_settings WHERE userId = ?', [userId]);
+  const data: Row = {
+    settings: Object.fromEntries(settings.map((row) => [row.key, JSON.parse(row.value)])),
   };
   for (const [name, { table, columns, fromRow }] of Object.entries(collections)) {
     const names = columns.map((c) => `\`${c}\``).join(', ');
-    const [rows] = await db.query(`SELECT ${names} FROM ${table} WHERE userId = ?`, [userId]);
-    data[name] = (rows as any[]).map(fromRow);
+    const [rows] = await db.query<RowDataPacket[]>(`SELECT ${names} FROM ${table} WHERE userId = ?`, [userId]);
+    data[name] = rows.map(fromRow);
   }
   return data;
 }

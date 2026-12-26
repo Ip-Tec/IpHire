@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { dbManager, Job, Application } from '@/lib/db';
-import { streamChat } from '@/lib/llm';
+import { streamChat, ChatConfig } from '@/lib/llm';
 import { 
   Search, MapPin, DollarSign, Briefcase, Sparkles, Loader2, 
   Bookmark, CheckCircle, ExternalLink, RefreshCw, Link as LinkIcon, 
@@ -141,7 +141,7 @@ export const JobDiscovery: React.FC = () => {
 
   const triggerAIGeneration = async () => {
     setGenerating(true);
-    const config = await dbManager.getSetting('llm_config', { provider: 'sandbox' });
+    const config = await dbManager.getSetting<ChatConfig>('llm_config', { provider: 'sandbox' });
     const prompt = `Act as an API and generate 2 realistic job listings based on the search query: "${searchQuery}".
 Provide the details in standard text format. For each job, return EXACTLY:
 JOB_START
@@ -162,7 +162,7 @@ Do not add extra conversational dialog.`;
     try {
       await streamChat(
         [{ role: 'user', content: prompt }],
-        config as any,
+        config,
         (chunk) => {
           accumulated += chunk;
         },
@@ -207,8 +207,8 @@ Do not add extra conversational dialog.`;
             company: companyMatch[1].trim(),
             location: locationMatch ? locationMatch[1].trim() : 'Remote',
             salary: salaryMatch ? salaryMatch[1].trim() : '$80,000 - $120,000',
-            remote: (remoteMatch ? remoteMatch[1].trim().toLowerCase() : 'remote') as any,
-            jobType: (typeMatch ? typeMatch[1].trim().toLowerCase() : 'fulltime') as any,
+            remote: (remoteMatch ? remoteMatch[1].trim().toLowerCase() : 'remote'),
+            jobType: (typeMatch ? typeMatch[1].trim().toLowerCase() : 'fulltime'),
             description: descMatch ? descMatch[1].trim() : 'Exciting role with immediate start.',
             techStack: techMatch ? techMatch[1].split(',').map(s => s.trim()) : [],
             industry: industryMatch ? industryMatch[1].trim().toLowerCase() : 'tech',
@@ -257,7 +257,7 @@ Do not add extra conversational dialog.`;
     if (!clipperUrl) return;
     setClipping(true);
 
-    const config = await dbManager.getSetting('llm_config', { provider: 'sandbox' });
+    const config = await dbManager.getSetting<ChatConfig>('llm_config', { provider: 'sandbox' });
     const prompt = `Act as a job board scraper. Inspect this URL: "${clipperUrl}". Extract/simulate details of a professional job post.
 Return ONLY a valid JSON block:
 {
@@ -276,7 +276,7 @@ Return ONLY a valid JSON block:
     try {
       await streamChat(
         [{ role: 'user', content: prompt }],
-        config as any,
+        config,
         (chunk) => {
           accumulated += chunk;
         },
@@ -330,7 +330,7 @@ Return ONLY a valid JSON block:
     setPrepStep(1);
     setPrepDone(false);
 
-    const config = await dbManager.getSetting('llm_config', { provider: 'sandbox' });
+    const config = await dbManager.getSetting<ChatConfig>('llm_config', { provider: 'sandbox' });
     const resumes = await dbManager.getResumes();
     const activeResume = resumes.length > 0 ? resumes[0].content : "Alex Rivera, React Developer, TypeScript, SQL.";
 
@@ -340,7 +340,7 @@ Return ONLY a valid JSON block:
     try {
       await streamChat(
         [{ role: 'user', content: resumePrompt }],
-        config as any,
+        config,
         (chunk) => {
           resumeTips += chunk;
         },
@@ -353,7 +353,7 @@ Return ONLY a valid JSON block:
           
           await streamChat(
             [{ role: 'user', content: coverPrompt }],
-            config as any,
+            config,
             (chunk) => {
               coverLetter += chunk;
             },

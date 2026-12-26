@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { Logo } from '@/components/ui/Logo';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
@@ -51,12 +51,14 @@ const FAQS = [
   { q: 'What AI providers are supported?', a: 'OpenAI, Anthropic Claude, Google Gemini, DeepSeek, OpenRouter, and local models via Ollama or LM Studio.' },
 ];
 
+// False while rendering on the server, true in the browser
+const noSubscription = () => () => {};
+
 export default function LandingPage() {
-  const [mounted, setMounted]     = useState(false);
+  const mounted = useSyncExternalStore(noSubscription, () => true, () => false);
   const [activeFaq, setActiveFaq] = useState<number | null>(null);
 
   useEffect(() => {
-    setMounted(true);
     const saved = localStorage.getItem('theme');
     if (saved === 'dark') document.documentElement.classList.add('dark');
     else document.documentElement.classList.remove('dark');

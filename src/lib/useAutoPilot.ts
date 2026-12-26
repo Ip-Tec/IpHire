@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useRef } from 'react';
 import { dbManager, Job } from './db';
+import { errorMessage } from '@/lib/utils';
 
 export function useAutoPilot() {
   const [isAutoPilotActive, setIsAutoPilotActive] = useState(false);
@@ -14,22 +15,6 @@ export function useAutoPilot() {
       setIsAutoPilotActive(val as boolean);
     });
   }, []);
-
-  useEffect(() => {
-    if (isAutoPilotActive) {
-      setLastAction('Auto-pilot engaged. Waiting for next cycle...');
-      // Run every 10 minutes
-      timerRef.current = setInterval(runAutoPilotCycle, 10 * 60 * 1000);
-      // Run once immediately
-      runAutoPilotCycle();
-    } else {
-      if (timerRef.current) clearInterval(timerRef.current);
-      setLastAction('Auto-pilot disabled.');
-    }
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, [isAutoPilotActive]);
 
   const toggleAutoPilot = async (enabled: boolean) => {
     setIsAutoPilotActive(enabled);
@@ -57,7 +42,7 @@ export function useAutoPilot() {
       if (!fetchRes.ok) throw new Error('Failed to fetch matched jobs');
       const fetchData = await fetchRes.json();
       
-      const pendingJobs = (fetchData.jobs || []).filter((j: any) => j.status === 'pending_review');
+      const pendingJobs = (fetchData.jobs || []).filter((j: { status: string }) => j.status === 'pending_review');
       
       if (pendingJobs.length === 0) {
         setLastAction('No high-matching jobs found to apply in this cycle.');
@@ -99,17 +84,34 @@ export function useAutoPilot() {
           }
           
           setLastAction(`Successfully applied to ${job.title} at ${job.company}!`);
-        } catch (jobErr: any) {
+        } catch (jobErr) {
           console.error(`Failed to auto-apply for job ${job.id}:`, jobErr);
         }
       }
       
       setLastAction(`Auto-pilot cycle complete. Applied to ${jobsToApply.length} jobs.`);
-    } catch (e: any) {
+    } catch (e) {
       console.error(e);
-      setLastAction(`Error during auto-pilot cycle: ${e.message}`);
+      setLastAction(`Error during auto-pilot cycle: ${errorMessage(e)}`);
     }
   };
+
+  useEffect(() => {
+    if (isAutoPilotActive) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the status follows the timer started here
+      setLastAction('Auto-pilot engaged. Waiting for next cycle...');
+      // Run every 10 minutes
+      timerRef.current = setInterval(runAutoPilotCycle, 10 * 60 * 1000);
+      // Run once immediately
+      runAutoPilotCycle();
+    } else {
+      if (timerRef.current) clearInterval(timerRef.current);
+      setLastAction('Auto-pilot disabled.');
+    }
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
+  }, [isAutoPilotActive]);
 
   return { isAutoPilotActive, toggleAutoPilot, lastAction };
 }

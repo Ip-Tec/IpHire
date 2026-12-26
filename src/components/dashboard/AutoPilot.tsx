@@ -16,7 +16,7 @@ interface AutopilotJob {
   score: number;
   matchReasoning: string;
   status: "pending_review" | "applied" | "skipped";
-  formFields: any;
+  formFields: Record<string, string> | null;
   location: string;
   salary: string;
   remote: string;
@@ -46,7 +46,7 @@ export function AutoPilot() {
   const [submittingApply, setSubmittingApply] = useState(false);
   
   // Custom edited form fields in preview modal
-  const [editedFields, setEditedFields] = useState<any>({});
+  const [editedFields, setEditedFields] = useState<Record<string, string>>({});
 
   const fetchData = async () => {
     try {
@@ -64,6 +64,7 @@ export function AutoPilot() {
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- loads once; state is set after the reply
     fetchData();
   }, []);
 

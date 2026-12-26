@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createChatResponse } from '@/lib/chatService';
 import { requireUser } from '@/lib/requireUser';
+import { errorMessage } from '@/lib/utils';
 
 export async function POST(req: NextRequest) {
   try {
@@ -8,8 +9,8 @@ export async function POST(req: NextRequest) {
     if (refusal) return refusal;
 
     return await createChatResponse(await req.json());
-  } catch (err: any) {
+  } catch (err) {
     console.error('Error handling chat API request:', err);
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return NextResponse.json({ error: errorMessage(err) }, { status: 500 });
   }
 }

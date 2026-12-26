@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDbPool, testDbConnection } from '@/lib/tidb';
 import { requireUser } from '@/lib/requireUser';
 import { loadUserData, saveUserData } from '@/lib/userData';
+import { errorMessage } from '@/lib/utils';
 
 export async function GET() {
   try {
@@ -14,9 +15,9 @@ export async function GET() {
     }
 
     return NextResponse.json({ success: true, data: await loadUserData(getDbPool(), userId) });
-  } catch (error: any) {
+  } catch (error) {
     console.error('Database pull/check failed:', error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: errorMessage(error) }, { status: 500 });
   }
 }
 
@@ -43,8 +44,8 @@ export async function POST(req: NextRequest) {
 
     // Return the merged set so the browser can catch up
     return NextResponse.json({ success: true, data: await loadUserData(db, userId) });
-  } catch (error: any) {
+  } catch (error) {
     console.error('Database push/sync failed:', error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: errorMessage(error) }, { status: 500 });
   }
 }

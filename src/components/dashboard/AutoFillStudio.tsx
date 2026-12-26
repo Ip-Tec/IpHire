@@ -16,6 +16,69 @@ interface ProfileData {
   summary: string;
 }
 
+const parseResumeMarkdown = (md: string): Partial<ProfileData> => {
+  const lines = md.split('\n');
+  const parsed: Partial<ProfileData> = {};
+
+  try {
+    // First line is usually header with name
+    const firstLine = lines.find(l => l.trim().startsWith('# '));
+    if (firstLine) {
+      parsed.name = firstLine.replace('# ', '').trim();
+    }
+
+    // Try to find email, phone, location, links
+    const contactLine = lines.find(l => l.includes('@') || l.includes('|') || l.includes('linkedin.com'));
+    if (contactLine) {
+      const parts = contactLine.split('|').map(p => p.trim());
+      parts.forEach(part => {
+        if (part.includes('@')) parsed.email = part;
+        else if (part.match(/\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}/)) parsed.phone = part;
+        else if (part.toLowerCase().includes('github.com')) parsed.github = part;
+        else if (part.toLowerCase().includes('linkedin.com')) parsed.linkedin = part;
+        else if (part.includes(',') && !part.includes('@')) parsed.location = part;
+      });
+    }
+
+    // Extract skills
+    const skillIdx = lines.findIndex(l => l.toLowerCase().includes('skills'));
+    if (skillIdx !== -1) {
+      const skillLines: string[] = [];
+      for (let i = skillIdx + 1; i < lines.length; i++) {
+        const l = lines[i].trim();
+        if (l.startsWith('## ') || l.startsWith('### ')) break;
+        if (l.startsWith('- ') || l.startsWith('* ')) {
+          skillLines.push(l.slice(2).replace(/\*\*/g, '').replace(/:/g, ''));
+        }
+      }
+      if (skillLines.length > 0) {
+        parsed.skills = skillLines.join(', ');
+      }
+    }
+
+    // Extract Summary
+    const summaryIdx = lines.findIndex(l => l.toLowerCase().includes('summary'));
+    if (summaryIdx !== -1) {
+      const summaryLines: string[] = [];
+      for (let i = summaryIdx + 1; i < lines.length; i++) {
+        const l = lines[i].trim();
+        if (l.startsWith('## ') || l.startsWith('### ')) break;
+        if (l && !l.startsWith('- ') && !l.startsWith('* ')) {
+          summaryLines.push(l);
+        }
+      }
+      if (summaryLines.length > 0) {
+        parsed.summary = summaryLines.join(' ');
+      }
+    }
+
+  } catch (e) {
+    console.error("Error parsing resume markdown variables:", e);
+  }
+
+  return parsed;
+};
+
 export const AutoFillStudio: React.FC = () => {
   const [activeResume, setActiveResume] = useState<Resume | null>(null);
   const [profile, setProfile] = useState<ProfileData>({
@@ -47,68 +110,6 @@ export const AutoFillStudio: React.FC = () => {
     loadActiveResume();
   }, []);
 
-  const parseResumeMarkdown = (md: string): Partial<ProfileData> => {
-    const lines = md.split('\n');
-    const parsed: Partial<ProfileData> = {};
-
-    try {
-      // First line is usually header with name
-      const firstLine = lines.find(l => l.trim().startsWith('# '));
-      if (firstLine) {
-        parsed.name = firstLine.replace('# ', '').trim();
-      }
-
-      // Try to find email, phone, location, links
-      const contactLine = lines.find(l => l.includes('@') || l.includes('|') || l.includes('linkedin.com'));
-      if (contactLine) {
-        const parts = contactLine.split('|').map(p => p.trim());
-        parts.forEach(part => {
-          if (part.includes('@')) parsed.email = part;
-          else if (part.match(/\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}/)) parsed.phone = part;
-          else if (part.toLowerCase().includes('github.com')) parsed.github = part;
-          else if (part.toLowerCase().includes('linkedin.com')) parsed.linkedin = part;
-          else if (part.includes(',') && !part.includes('@')) parsed.location = part;
-        });
-      }
-
-      // Extract skills
-      const skillIdx = lines.findIndex(l => l.toLowerCase().includes('skills'));
-      if (skillIdx !== -1) {
-        const skillLines: string[] = [];
-        for (let i = skillIdx + 1; i < lines.length; i++) {
-          const l = lines[i].trim();
-          if (l.startsWith('## ') || l.startsWith('### ')) break;
-          if (l.startsWith('- ') || l.startsWith('* ')) {
-            skillLines.push(l.slice(2).replace(/\*\*/g, '').replace(/:/g, ''));
-          }
-        }
-        if (skillLines.length > 0) {
-          parsed.skills = skillLines.join(', ');
-        }
-      }
-
-      // Extract Summary
-      const summaryIdx = lines.findIndex(l => l.toLowerCase().includes('summary'));
-      if (summaryIdx !== -1) {
-        const summaryLines: string[] = [];
-        for (let i = summaryIdx + 1; i < lines.length; i++) {
-          const l = lines[i].trim();
-          if (l.startsWith('## ') || l.startsWith('### ')) break;
-          if (l && !l.startsWith('- ') && !l.startsWith('* ')) {
-            summaryLines.push(l);
-          }
-        }
-        if (summaryLines.length > 0) {
-          parsed.summary = summaryLines.join(' ');
-        }
-      }
-
-    } catch (e) {
-      console.error("Error parsing resume markdown variables:", e);
-    }
-
-    return parsed;
-  };
 
   const handleCopy = (key: keyof ProfileData, text: string) => {
     navigator.clipboard.writeText(text);
@@ -187,15 +188,15 @@ export const AutoFillStudio: React.FC = () => {
           {/* Explanation */}
           <div className="md:col-span-2 space-y-3 text-xs leading-relaxed text-muted-foreground">
             <p>
-              A **bookmarklet** is a bookmark stored in a web browser that contains JavaScript code to extend the browser's capabilities.
+              A **bookmarklet** is a bookmark stored in a web browser that contains JavaScript code to extend the browser&apos;s capabilities.
             </p>
             <div className="bg-muted/30 border border-border p-3.5 rounded-lg space-y-2">
               <p className="font-bold text-foreground flex items-center gap-1"><Info className="h-3.5 w-3.5" /> Drag & Install Instructions:</p>
               <ol className="list-decimal pl-4 space-y-1">
-                <li>Make sure your browser's **Bookmarks Bar** is visible (<kbd className="bg-background border px-1 rounded">Ctrl+Shift+B</kbd> or <kbd className="bg-background border px-1 rounded">Cmd+Shift+B</kbd>).</li>
+                <li>Make sure your browser&apos;s **Bookmarks Bar** is visible (<kbd className="bg-background border px-1 rounded">Ctrl+Shift+B</kbd> or <kbd className="bg-background border px-1 rounded">Cmd+Shift+B</kbd>).</li>
                 <li>Click and drag the green **IpHire Auto-Fill** button below onto your bookmarks bar.</li>
                 <li>Open any job application page (e.g. Lever, Greenhouse).</li>
-                <li>Click the bookmark from your bookmarks bar. The page's text inputs will automatically fill using your resume details.</li>
+                <li>Click the bookmark from your bookmarks bar. The page&apos;s text inputs will automatically fill using your resume details.</li>
               </ol>
             </div>
           </div>

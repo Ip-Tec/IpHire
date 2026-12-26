@@ -12,7 +12,17 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Built files, not source code:
+    "dist/**",
+    "public/*.min.*",
+    "src-tauri/target/**",
+    "src-tauri/gen/**",
   ]),
+  // Plain Node scripts, run directly with "node"
+  {
+    files: ["scripts/**/*.js"],
+    rules: { "@typescript-eslint/no-require-imports": "off" },
+  },
 ]);
 
 export default eslintConfig;
