@@ -1,6 +1,9 @@
 // IpHire Autofill Agent - Content Script
 
 (function () {
+  // The addresses the IpHire app is served from. Keep in step with background.js and manifest.json.
+  const APP_ORIGINS = ['https://iphire.vercel.app', 'http://localhost:3000'];
+
   let isFloatingButtonInjected = false;
   let activeData = null;
 
@@ -42,8 +45,10 @@
 
     // Listen for messages from the web app (dashboard)
     window.addEventListener('message', (event) => {
-      // Security check: only accept from same origin
-      if (event.source !== window || !event.data || event.data.source !== 'iphire-web') {
+      // This script runs on every site, so only listen to the IpHire app's own pages.
+      // background.js checks the sender again.
+      if (event.source !== window || !APP_ORIGINS.includes(event.origin)) return;
+      if (!event.data || event.data.source !== 'iphire-web') {
         return;
       }
       
