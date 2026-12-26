@@ -242,11 +242,20 @@
         const resumes = activeData.resumes || [];
         const primaryResume = resumes[0] ? resumes[0].name : 'No resumes synced';
         
-        statusText.innerHTML = `
-          <strong>Profile:</strong> ${profile.name || 'Anonymous User'}<br/>
-          <strong>Active CV:</strong> ${primaryResume}<br/>
-          <strong>Cloud Sync:</strong> ${new Date(response.sync_time).toLocaleDateString()}
-        `;
+        // These values come from user data (a resume name can be an uploaded file's name),
+        // so they are added as text and never parsed as HTML.
+        const line = (label, value) => {
+          const strong = document.createElement('strong');
+          strong.textContent = label;
+          return [strong, ` ${value}`];
+        };
+        statusText.replaceChildren(
+          ...line('Profile:', profile.name || 'Anonymous User'),
+          document.createElement('br'),
+          ...line('Active CV:', primaryResume),
+          document.createElement('br'),
+          ...line('Cloud Sync:', new Date(response.sync_time).toLocaleDateString())
+        );
       } else {
         statusText.innerHTML = `
           <span style="color:#b45309;">⚠️ No profile data found.</span><br/>
