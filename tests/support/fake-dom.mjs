@@ -72,8 +72,17 @@ export class FakeElement {
   addEventListener(type, listener) {
     (this.listeners[type] ??= []).push(listener);
   }
-  click() {
-    for (const listener of this.listeners.click ?? []) listener();
+  // A click by the user is trusted; one made by a page's script is not.
+  click({ isTrusted = true } = {}) {
+    for (const listener of this.listeners.click ?? []) listener({ type: 'click', isTrusted });
+  }
+
+  // As in a browser, a page cannot reach a closed shadow root through shadowRoot.
+  // `insideShadow` is for tests only.
+  attachShadow({ mode }) {
+    this.insideShadow = new FakeElement('shadow-root');
+    this.shadowRoot = mode === 'open' ? this.insideShadow : null;
+    return this.insideShadow;
   }
 }
 
