@@ -51,8 +51,11 @@ export default async function AuthorizePage({ searchParams }: { searchParams: Pr
           <span className="text-white font-mono">{returnHost}</span>.
         </p>
         <ul className="text-sm text-[#cbd5e1] list-disc pl-5 space-y-1">
-          <li>Read your profile, CVs, saved jobs, matches and applications</li>
-          <li>Search jobs with IP Hire&apos;s job sources</li>
+          <li>Read your profile, CVs, saved jobs, matches, applications and saved screening answers</li>
+          <li>Search jobs, save jobs and CVs, and draft application answers</li>
+          <li>
+            Send application emails from the Gmail account you connected in IP Hire, within your daily limit
+          </li>
         </ul>
         <p className="text-xs text-[#64748b]">Only allow this if you started the connection yourself.</p>
         <form method="POST" action="/api/oauth/authorize" className="flex gap-3">

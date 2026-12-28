@@ -8,8 +8,18 @@ document.addEventListener('DOMContentLoaded', () => {
   const countVal = document.getElementById('resumes-count');
   const timeVal = document.getElementById('sync-time');
 
+  const autoSubmit = document.getElementById('auto-submit');
+
   // Load current storage metrics
   loadMetrics();
+
+  // The person's own switch. Only this popup changes it; web pages can't.
+  chrome.storage.local.get(['auto_submit'], (result) => {
+    autoSubmit.checked = result.auto_submit === true;
+  });
+  autoSubmit.addEventListener('change', () => {
+    chrome.storage.local.set({ auto_submit: autoSubmit.checked });
+  });
 
   syncBtn.addEventListener('click', () => {
     const host = hostInput.value.trim() || 'http://localhost:3000';

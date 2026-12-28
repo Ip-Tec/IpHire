@@ -27,33 +27,43 @@ Discovery addresses: `/.well-known/oauth-protected-resource` and
 `/.well-known/oauth-authorization-server`. Access tokens last one hour and refresh
 tokens 30 days. Refresh tokens rotate on each use. Codes and tokens are stored only as SHA-256 hashes.
 
-## Tools in version 0.1 (read-only)
+## Tools (version 0.2)
 
-| Tool | What it returns |
+| Tool | What it does |
 | --- | --- |
 | `get_profile` | The job profile. API keys are never included. |
 | `list_resumes`, `get_resume` | Saved CVs and the text of one CV |
+| `get_screening_answers` | The person's saved answers to screening questions and declarations |
 | `search_jobs` | Results from Jooble or The Muse, not saved |
-| `list_saved_jobs` | Saved jobs |
-| `list_matches` | Auto-Pilot matches waiting for a decision |
-| `list_applications` | The application tracker |
+| `list_saved_jobs`, `list_matches`, `list_applications` | Saved jobs, Auto-Pilot matches and the tracker |
+| `add_jobs` | Saves jobs the AI found elsewhere, with link and source |
+| `save_resume` | Saves a tailored CV; IP Hire makes the PDF |
+| `save_application_draft` | Saves answers, a cover letter and the CV to use for one job, for the extension |
+| `update_application_status` | Changes an application's status, with a note |
+| `get_sending_status` | Mailbox, daily limit and emails left today |
+| `send_application_email` | IP Hire emails the application from the person's Gmail with the CV as a PDF |
+| `list_queue` | Forms the extension filled but left for the person, and forms it submitted |
 
-## Next versions
+## IP Hire's submit step
 
-### Hand-over tools (the AI writes into IP Hire)
-- `add_jobs`: jobs the AI found elsewhere, saved with their source and link.
-- `save_resume`: a tailored CV, stored as text and rendered to PDF for uploads (the extension uploads a `.md` file today, which most job sites refuse).
-- `save_application_draft`: answers and cover letter for one job, ready for the extension.
-- `update_application_status`: the tracker.
-
-### IP Hire's own submit step
-- **Email applications:** `send_application_email` sends from the person's own mailbox through the Gmail API (OAuth with the `gmail.send` scope). It sends only to the address the job post gives. It has a daily limit of 20 by default, which the person can change, and it never emails the same employer address twice. Every send is logged in the tracker.
-- **Forms:** an auto-submit switch in the extension, off by default, that only the person can turn on. When it is on, the extension presses Submit after it fills the form.
-- **Screening answers:** declarations and screening questions (right to work, visa sponsorship, notice period, salary range and the like) come only from answers the person saves in profile settings. A question with no saved answer puts the application in a queue for the person instead of being guessed.
-- **What is never automated:** captchas and other bot checks, and creating accounts on job sites. Those applications go to the person's queue with the form already filled.
+- **Email applications:** `send_application_email` sends from the Gmail account the person connected in Settings, with the `gmail.send` scope only (IP Hire can't read the mailbox). It sends to one valid address, attaches the CV as a PDF, and logs the send and the application. It refuses when the daily limit is reached (20 by default, 1 to 100, set in Settings) and when the address, the employer's domain or the company name was emailed before. The send is recorded before it goes, so two requests at once can't both email one employer.
+- **Forms:** the extension fills profile fields, then the AI's saved draft for that page, then the person's saved screening answers, and uploads the CV as a PDF. If the person turned on **Auto-submit** in the extension popup (off by default), it presses Submit, but only when every required field has an answer and the page has no captcha and no password field. Otherwise the form goes to the queue (`list_queue`) with the reasons.
+- **Never automated:** captchas and other bot checks, and creating accounts on job sites.
 - **WhatsApp and Telegram:** only for replies to recruiters who wrote first. Cold messages get numbers blocked.
 
-### Security work still open
-- AI API keys (`llm_config.apiKey`) and the Jooble key are stored in plain text in `user_settings`. Encrypt them at rest with a server key (AES-256-GCM).
-- Add rate limits to `/api/auth/register`, `/api/oauth/register` and `/api/oauth/token`.
-- Add a page where the person can see and revoke connected AI clients.
+## Setup for version 0.2
+
+1. Run `node scripts/setup-db.js` to add `user_application_drafts`, `user_mail_accounts`, `user_sent_emails` and `user_apply_queue`.
+2. Set `SETTINGS_ENCRYPTION_KEY` to a long random string (for example `openssl rand -base64 32`). Keys saved before this stay readable and are encrypted the next time they are saved. Keep this value: losing it makes saved keys and Gmail connections unreadable.
+3. Gmail sending, in Google Cloud Console:
+   - Enable the Gmail API.
+   - On the OAuth consent screen, add the scopes `openid`, `email` and `https://www.googleapis.com/auth/gmail.send`, and add yourself as a test user.
+   - Create an OAuth client of type "Web application" with the redirect URI `https://<your app>/api/gmail/callback`.
+   - Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+   - While the app is in testing mode, Google ends the connection after 7 days, so reconnect in Settings. Publishing the app for other users needs Google's verification of the `gmail.send` scope.
+4. Reload the extension in `chrome://extensions` to get the auto-submit switch.
+
+## Still open
+- Rate limits on `/api/auth/register`, `/api/oauth/register` and `/api/oauth/token`.
+- A page to see and remove connected AI clients.
+- A dashboard view of the queue (today it is in `list_queue` and `GET /api/apply-queue`).

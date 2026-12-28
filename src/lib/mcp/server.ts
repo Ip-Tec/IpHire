@@ -7,7 +7,7 @@ import { errorMessage } from '@/lib/utils';
 // and no server-sent events are needed for request/response tools.
 
 export const SUPPORTED_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
-export const SERVER_INFO = { name: 'iphire', title: 'IP Hire', version: '0.1.0' };
+export const SERVER_INFO = { name: 'iphire', title: 'IP Hire', version: '0.2.0' };
 
 type Id = string | number | null;
 interface RpcMessage {

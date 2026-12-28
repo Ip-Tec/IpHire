@@ -1,4 +1,5 @@
 import type { Pool, RowDataPacket } from 'mysql2/promise';
+import { openSetting, sealSetting } from './secrets';
 
 // Everything a person has saved. Every query here is limited to one userId.
 
@@ -75,7 +76,7 @@ export async function saveUserData(db: Pool, userId: string, data: Row): Promise
     for (const [key, value] of Object.entries(data.settings)) {
       await db.query(
         'INSERT INTO user_settings (`userId`, `key`, `value`) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)',
-        [userId, key, JSON.stringify(value)]
+        [userId, key, JSON.stringify(sealSetting(key, value))]
       );
     }
   }
@@ -96,11 +97,24 @@ export async function saveUserData(db: Pool, userId: string, data: Row): Promise
   }
 }
 
+/** One person's saved settings, with secrets decrypted. */
+export async function loadSettings(db: Pool, userId: string): Promise<SavedSettings> {
+  const [rows] = await db.query<RowDataPacket[]>('SELECT `key`, `value` FROM user_settings WHERE userId = ?', [userId]);
+  const settings: SavedSettings = {};
+  for (const row of rows) {
+    let value: unknown;
+    try {
+      value = JSON.parse(row.value);
+    } catch {
+      value = row.value;
+    }
+    settings[row.key] = openSetting(row.key, value);
+  }
+  return settings;
+}
+
 export async function loadUserData(db: Pool, userId: string): Promise<Row> {
-  const [settings] = await db.query<RowDataPacket[]>('SELECT `key`, `value` FROM user_settings WHERE userId = ?', [userId]);
-  const data: Row = {
-    settings: Object.fromEntries(settings.map((row) => [row.key, JSON.parse(row.value)])),
-  };
+  const data: Row = { settings: await loadSettings(db, userId) };
   for (const [name, { table, columns, fromRow }] of Object.entries(collections)) {
     const names = columns.map((c) => `\`${c}\``).join(', ');
     const [rows] = await db.query<RowDataPacket[]>(`SELECT ${names} FROM ${table} WHERE userId = ?`, [userId]);

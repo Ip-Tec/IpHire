@@ -5,6 +5,7 @@ import { dbManager } from '@/lib/db';
 import { testConnection, AVAILABLE_MODELS, LLMConfig } from '@/lib/llm';
 import { Key, Sliders, Play, Save, Eye, EyeOff, CheckCircle, AlertTriangle, Loader2, Database, RefreshCw, Cloud } from 'lucide-react';
 import { errorMessage } from '@/lib/utils';
+import { AutoApplySettings } from './AutoApplySettings';
 
 const PROVIDERS = [
   { value: 'sandbox',     label: 'Sandbox',         desc: 'Simulated · no key needed' },
@@ -270,6 +271,9 @@ export function SettingsBYOK() {
           </button>
         </div>
       </div>
+
+      {/* Email applications and screening answers */}
+      <AutoApplySettings />
 
       {/* TiDB Cloud Database Integration Card */}
       <div className="rounded-xl border border-border bg-card p-5 shadow-sm space-y-4">

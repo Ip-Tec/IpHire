@@ -61,7 +61,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.action === 'get_stored_data') {
-    chrome.storage.local.get(['iphire_data', 'sync_time', 'sync_host'], (result) => {
+    chrome.storage.local.get(['iphire_data', 'sync_time', 'sync_host', 'auto_submit'], (result) => {
       sendResponse(result);
     });
     return true;
@@ -70,7 +70,57 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.action === 'AUTO_APPLY') {
     handleAutoApply(message.url, sender, sendResponse);
   }
+
+  // The calls below go to the IpHire app with the person's sign-in. Only the
+  // extension's own content scripts (in a tab) can ask for them; web pages can't.
+  if (!sender.tab) return;
+
+  if (message.action === 'get_resume_pdf') {
+    const id = /^[A-Za-z0-9_-]{1,200}$/.test(String(message.resumeId || '')) ? message.resumeId : 'latest';
+    callApp(`/api/resumes/${encodeURIComponent(id)}/pdf`)
+      .then(async (res) => {
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        let binary = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') || '')?.[1] || 'CV.pdf';
+        sendResponse({ success: true, base64: btoa(binary), filename: name });
+      })
+      .catch((err) => sendResponse({ success: false, message: err.message }));
+    return true;
+  }
+
+  if (message.action === 'get_draft') {
+    callApp(`/api/application-drafts?url=${encodeURIComponent(String(message.url || ''))}`)
+      .then((res) => res.json())
+      .then((data) => sendResponse({ success: true, draft: data.draft || null }))
+      .catch(() => sendResponse({ success: false, draft: null }));
+    return true;
+  }
+
+  if (message.action === 'report_application') {
+    const { url, title, company, jobId, status, reasons } = message;
+    callApp('/api/apply-queue', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url, title, company, jobId, status, reasons }),
+    })
+      .then(() => sendResponse({ success: true }))
+      .catch((err) => sendResponse({ success: false, message: err.message }));
+    return true;
+  }
 });
+
+// A request to the IpHire app the person synced with, carrying their sign-in.
+function callApp(path, init = {}) {
+  return new Promise((resolve, reject) => {
+    chrome.storage.local.get(['sync_host'], ({ sync_host }) => {
+      const host = sync_host || DEFAULT_HOST;
+      fetch(`${host}${path}`, { ...init, credentials: 'include' })
+        .then((res) => (res.ok ? resolve(res) : reject(new Error(`IpHire replied ${res.status}`))))
+        .catch(reject);
+    });
+  });
+}
 
 // Listen for messages from the IpHire web application
 chrome.runtime.onMessageExternal.addListener((request, sender, sendResponse) => {

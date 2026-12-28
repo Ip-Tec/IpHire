@@ -127,7 +127,11 @@ test('an AI client can sign in with PKCE and list the tools', async () => {
 
   assert.equal((await call(access_token, 'notifications/initialized')).status, 202);
   const names = (await call(access_token, 'tools/list')).body.result.tools.map((t) => t.name);
-  assert.deepEqual(names.sort(), ['get_profile', 'get_resume', 'list_applications', 'list_matches', 'list_resumes', 'list_saved_jobs', 'search_jobs']);
+  assert.deepEqual(names.sort(), [
+    'add_jobs', 'get_profile', 'get_resume', 'get_screening_answers', 'get_sending_status', 'list_applications', 'list_matches',
+    'list_queue', 'list_resumes', 'list_saved_jobs', 'save_application_draft', 'save_resume', 'search_jobs', 'send_application_email',
+    'update_application_status',
+  ]);
 });
 
 test('a code works once, and only with the right verifier', async () => {

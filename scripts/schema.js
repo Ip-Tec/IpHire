@@ -124,6 +124,55 @@ const tables = {
     \`createdAt\` BIGINT NOT NULL,
     PRIMARY KEY (\`userId\`, \`id\`)`,
 
+  // Answers and a cover letter an AI drafted for one saved job, for the
+  // extension to fill in. id is the saved job's id.
+  user_application_drafts: `
+    \`userId\` VARCHAR(255) NOT NULL,
+    \`id\` VARCHAR(255) NOT NULL,
+    \`jobUrl\` LONGTEXT,
+    \`title\` VARCHAR(255) NOT NULL,
+    \`company\` VARCHAR(255) NOT NULL,
+    \`answers\` LONGTEXT NOT NULL,
+    \`coverLetter\` LONGTEXT,
+    \`resumeId\` VARCHAR(255),
+    \`updatedAt\` BIGINT NOT NULL,
+    PRIMARY KEY (\`userId\`, \`id\`)`,
+
+  // The mailbox a person connected for sending applications. The refresh
+  // token is encrypted (see src/lib/secrets.ts).
+  user_mail_accounts: `
+    \`userId\` VARCHAR(255) PRIMARY KEY,
+    \`email\` VARCHAR(255) NOT NULL,
+    \`refreshToken\` LONGTEXT NOT NULL,
+    \`connectedAt\` BIGINT NOT NULL`,
+
+  // Every application email, for the daily limit and so no employer is emailed twice.
+  user_sent_emails: `
+    \`userId\` VARCHAR(255) NOT NULL,
+    \`id\` VARCHAR(255) NOT NULL,
+    \`toAddress\` VARCHAR(255) NOT NULL,
+    \`employerKey\` VARCHAR(255) NOT NULL,
+    \`company\` VARCHAR(255) NOT NULL,
+    \`jobId\` VARCHAR(255),
+    \`subject\` VARCHAR(255) NOT NULL,
+    \`status\` VARCHAR(32) NOT NULL,
+    \`gmailMessageId\` VARCHAR(255),
+    \`sentAt\` BIGINT NOT NULL,
+    PRIMARY KEY (\`userId\`, \`id\`)`,
+
+  // Job forms the extension filled. "waiting" ones need the person (a
+  // question with no saved answer, a captcha, an account to create).
+  user_apply_queue: `
+    \`userId\` VARCHAR(255) NOT NULL,
+    \`id\` VARCHAR(255) NOT NULL,
+    \`url\` LONGTEXT NOT NULL,
+    \`title\` VARCHAR(255) NOT NULL,
+    \`company\` VARCHAR(255) NOT NULL,
+    \`status\` VARCHAR(32) NOT NULL,
+    \`reasons\` LONGTEXT NOT NULL,
+    \`createdAt\` BIGINT NOT NULL,
+    PRIMARY KEY (\`userId\`, \`id\`)`,
+
   // Sign-in for AI clients that connect to /api/mcp. Codes and tokens are
   // stored only as SHA-256 hashes, never as the values themselves.
   oauth_clients: `

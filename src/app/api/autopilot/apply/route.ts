@@ -5,7 +5,7 @@ import { requireUser } from "@/lib/requireUser";
 import crypto from "crypto";
 import { errorMessage } from "@/lib/utils";
 import type { RowDataPacket } from "mysql2/promise";
-import type { SavedSettings } from "@/lib/userData";
+import { loadSettings } from "@/lib/userData";
 
 async function getChatResponseText(stream: ReadableStream): Promise<string> {
   const reader = stream.getReader();
@@ -107,15 +107,7 @@ export async function POST(req: NextRequest) {
 
     if (action === "draft") {
       // Fetch settings map
-      const [settingsRows] = await db.query<RowDataPacket[]>("SELECT * FROM user_settings WHERE userId = ?", [userId]);
-      const settingsMap = (settingsRows || []).reduce<SavedSettings>((acc, row) => {
-        try {
-          acc[row.key] = JSON.parse(row.value);
-        } catch {
-          acc[row.key] = row.value;
-        }
-        return acc;
-      }, {});
+      const settingsMap = await loadSettings(db, userId);
 
       const profile = settingsMap.user_profile || {};
       const llmConfig = settingsMap.llm_config || { provider: "sandbox" };

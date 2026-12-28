@@ -26,7 +26,9 @@ A Manifest V3 browser companion located in `/extension` that scans job applicati
 
 ### 4. 🤖 MCP Server for AI Assistants
 *   Remote MCP endpoint at `/api/mcp` with OAuth sign-in, so Claude, ChatGPT and other AI clients can work with your IpHire account.
-*   Read-only tools for your profile, CVs, job search, matches and applications. See [docs/MCP.md](docs/MCP.md).
+*   Tools to read your profile, CVs, jobs and applications, and to hand IpHire new jobs, tailored CVs (sent as PDFs) and drafted answers. See [docs/MCP.md](docs/MCP.md).
+*   Email applications from your own Gmail, with a daily limit and no employer emailed twice.
+*   An auto-submit switch in the extension, off by default. Screening questions are answered only from answers you save.
 
 ### 5. 🖥️ Tauri v2 Desktop Wrapper
 *   Pre-configured native build setup under `/src-tauri` to compile standalone Windows & macOS binaries.
@@ -76,6 +78,13 @@ NEXTAUTH_SECRET=a_long_random_string
 
 # Optional: a CA certificate (PEM) if your database is not signed by a public authority
 # DB_SSL_CA=
+
+# Encrypts saved AI keys, the Jooble key and Gmail refresh tokens (any long random string)
+SETTINGS_ENCRYPTION_KEY=a_long_random_string
+
+# Gmail sending for email applications (Google Cloud OAuth client, "Web application")
+GOOGLE_CLIENT_ID=your_google_client_id
+GOOGLE_CLIENT_SECRET=your_google_client_secret
 ```
 
 Database connections verify the server's certificate. TiDB Cloud Serverless works without `DB_SSL_CA`.

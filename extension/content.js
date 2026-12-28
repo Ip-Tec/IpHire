@@ -7,6 +7,7 @@
   let isFloatingButtonInjected = false;
   let activeData = null;
   let statusText = null; // the panel's status area, once the panel exists
+  let autoSubmitOn = false; // the person's own switch in the extension popup; off unless they turn it on
 
   // Run form detection on load and on DOM updates
   function init() {
@@ -32,6 +33,7 @@
           chrome.runtime.sendMessage({ action: 'get_stored_data' }, (response) => {
             if (response && response.iphire_data) {
               activeData = response.iphire_data;
+              autoSubmitOn = response.auto_submit === true;
               runAutofillProcess();
               sendResponse({ success: true, message: 'Auto-fill completed.' });
             } else {
@@ -249,6 +251,7 @@
     chrome.runtime.sendMessage({ action: 'get_stored_data' }, (response) => {
       if (response && response.iphire_data) {
         activeData = response.iphire_data;
+        autoSubmitOn = response.auto_submit === true;
         const profile = activeData.settings?.user_profile || {};
         const resumes = activeData.resumes || [];
         const primaryResume = resumes[0] ? resumes[0].name : 'No resumes synced';
@@ -354,11 +357,7 @@
         } else if (input.type === 'checkbox' || input.type === 'radio') {
           // Skip or default to yes
         } else if (input.type === 'file') {
-          // Handle resume uploads programmatically if PDF is available
-          if (matchedKey.includes('resume') || matchedKey.includes('cv') || label.includes('resume') || label.includes('cv')) {
-            uploadResumeFile(input, masterResume);
-            filledCount++;
-          }
+          // CV uploads are handled after this loop, with a PDF from IpHire
         } else {
           // standard text, email, tel, etc.
           input.value = val;
@@ -372,20 +371,210 @@
     if (statusText) {
       statusText.innerHTML = `<span style="color:#0f766e;font-weight:bold;">🚀 Completed! Filled ${filledCount} fields automatically.</span>`;
     }
+
+    finishApplication(inputs, filledCount, masterResume).catch((err) => console.warn('IpHire: could not finish the application.', err));
   }
 
-  function uploadResumeFile(input, resumeObj) {
-    if (!resumeObj) return;
+  // ---- After the profile fields: saved answers, the CV, and the submit step ----
 
-    // Convert markdown content to a dummy file or fetch structured version
-    const textContent = resumeObj.content || '';
-    const blob = new Blob([textContent], { type: 'text/markdown' });
-    const file = new File([blob], `${resumeObj.name.replace(/\s+/g, '_')}_v${resumeObj.version}.md`, { type: 'text/markdown' });
+  const normalize = (text) => String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const YES = /^(yes|y|true|i agree|agree|i confirm|confirm|accept|i accept)$/i;
 
+  // A saved answer fits a form question when one contains the other, or most of the question's words appear.
+  function answerFor(questionText, book) {
+    const q = normalize(questionText);
+    if (!q) return null;
+    for (const entry of book) {
+      const saved = normalize(entry.question);
+      if (!saved) continue;
+      if (q.includes(saved) || (saved.includes(q) && q.length >= 12)) return entry.answer;
+      const words = saved.split(' ').filter((w) => w.length > 3);
+      if (words.length >= 2 && words.filter((w) => q.includes(w)).length / words.length >= 0.75) return entry.answer;
+    }
+    return null;
+  }
+
+  function isRequired(input, labelText) {
+    return input.required === true ||
+      (typeof input.getAttribute === 'function' && input.getAttribute('aria-required') === 'true') ||
+      /\*\s*$/.test(String(labelText || '').trim());
+  }
+
+  function hasValue(input) {
+    if (input.type === 'checkbox') return input.checked === true;
+    if (input.type === 'radio') {
+      const group = input.name ? document.querySelectorAll(`input[type="radio"][name="${CSS.escape(input.name)}"]`) : [input];
+      return Array.from(group).some((r) => r.checked);
+    }
+    if (input.type === 'file') return Boolean(input.files && input.files.length);
+    return String(input.value || '').trim() !== '';
+  }
+
+  function setValue(input, value) {
+    const proto = input.tagName === 'TEXTAREA' ? globalThis.HTMLTextAreaElement?.prototype : globalThis.HTMLInputElement?.prototype;
+    const setter = proto && Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+    if (setter) setter.call(input, value);
+    else input.value = value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  // The text of a radio group's question: its fieldset legend, or the text around the group.
+  function groupQuestion(radio) {
+    const legend = typeof radio.closest === 'function' ? radio.closest('fieldset')?.querySelector('legend')?.textContent : '';
+    return legend || radio.parentElement?.parentElement?.textContent || findLabelText(radio);
+  }
+
+  function fillFromAnswers(input, book, coverLetter) {
+    const label = findLabelText(input);
+    if (input.type === 'radio') {
+      const answer = answerFor(groupQuestion(input), book);
+      if (answer && normalize(findLabelText(input) || input.value) === normalize(answer) && !input.checked) {
+        input.click();
+        return true;
+      }
+      return false;
+    }
+    if (input.type === 'checkbox') {
+      const answer = answerFor(label, book);
+      if (answer && YES.test(answer.trim()) && !input.checked) {
+        input.click();
+        return true;
+      }
+      return false;
+    }
+    if (hasValue(input)) return false;
+    if (input.tagName === 'TEXTAREA' && coverLetter && normalize(label).includes('cover letter')) {
+      setValue(input, coverLetter);
+      return true;
+    }
+    const answer = answerFor(label || input.getAttribute?.('placeholder') || input.getAttribute?.('name'), book);
+    if (!answer) return false;
+    if (input.tagName === 'SELECT') {
+      const wanted = normalize(answer);
+      const option = Array.from(input.options || []).find((o) => {
+        const t = normalize(o.text);
+        return t && (t === wanted || t.includes(wanted) || (wanted.includes(t) && t.length > 1));
+      });
+      if (!option) return false;
+      input.value = option.value;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    }
+    setValue(input, answer);
+    return true;
+  }
+
+  function ask(action, payload) {
+    return new Promise((resolve) => {
+      try {
+        chrome.runtime.sendMessage({ action, ...payload }, (reply) => resolve(reply || null));
+      } catch {
+        resolve(null);
+      }
+    });
+  }
+
+  async function uploadResumePdf(input, resumeId) {
+    const reply = await ask('get_resume_pdf', { resumeId: resumeId || 'latest' });
+    if (!reply || !reply.success || !reply.base64) return false;
+    const bytes = Uint8Array.from(atob(reply.base64), (c) => c.charCodeAt(0));
+    const file = new File([bytes], reply.filename || 'CV.pdf', { type: 'application/pdf' });
     const dataTransfer = new DataTransfer();
     dataTransfer.items.add(file);
     input.files = dataTransfer.files;
     input.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  }
+
+  // Things IpHire never does for the person: solve a captcha, or create an account.
+  function blockers(inputs) {
+    const found = [];
+    const captcha = ['.g-recaptcha', '.h-captcha', '.cf-turnstile', 'iframe[src*="recaptcha"]', 'iframe[src*="hcaptcha"]', 'iframe[src*="challenges.cloudflare.com"]']
+      .some((selector) => {
+        try {
+          return Boolean(document.querySelector(selector));
+        } catch {
+          return false;
+        }
+      });
+    if (captcha) found.push('The form has a captcha.');
+    if (inputs.some((i) => i.type === 'password')) found.push('The site asks for a password (an account to sign in to or create).');
+    return found;
+  }
+
+  function submitButton(inputs) {
+    const form = inputs.map((i) => (typeof i.closest === 'function' ? i.closest('form') : null)).find(Boolean);
+    const scope = form || document;
+    const explicit = scope.querySelector('button[type="submit"], input[type="submit"]');
+    if (explicit) return explicit;
+    return Array.from(scope.querySelectorAll('button')).find((b) => /\b(submit|apply|send application)\b/i.test(b.textContent || '')) || null;
+  }
+
+  async function finishApplication(inputList, filledCount, masterResume) {
+    const inputs = Array.from(inputList || []).filter((i) => i.type !== 'hidden');
+    const draftReply = await ask('get_draft', { url: window.location.href });
+    const draft = draftReply && draftReply.draft ? draftReply.draft : null;
+    const saved = Array.isArray(activeData?.settings?.screening_answers) ? activeData.settings.screening_answers : [];
+    const book = [
+      ...Object.entries(draft?.answers || {}).map(([question, answer]) => ({ question, answer })),
+      ...saved.filter((a) => a && a.question && a.answer),
+    ];
+
+    let extra = 0;
+    for (const input of inputs) {
+      if (input.type === 'file') {
+        const label = normalize(`${findLabelText(input)} ${input.getAttribute?.('name') || ''} ${input.id || ''}`);
+        if (/\b(resume|cv|curriculum)\b/.test(label) && !hasValue(input)) {
+          if (await uploadResumePdf(input, draft?.resumeId || masterResume?.id)) extra++;
+        }
+        continue;
+      }
+      if (book.length || draft?.coverLetter) {
+        if (fillFromAnswers(input, book, draft?.coverLetter)) extra++;
+      }
+    }
+
+    if (extra > 0 && statusText) {
+      statusText.innerHTML = `<span style="color:#0f766e;font-weight:bold;">🚀 Completed! Filled ${filledCount + extra} fields automatically.</span>`;
+    }
+    if (!autoSubmitOn) return;
+
+    // Auto-submit is on. Submit only when every required question has an answer
+    // the person saved, and nothing on the page is theirs alone to do.
+    const reasons = blockers(inputs);
+    const seenGroups = new Set();
+    for (const input of inputs) {
+      if (input.type === 'radio' && input.name) {
+        if (seenGroups.has(input.name)) continue;
+        seenGroups.add(input.name);
+      }
+      const label = input.type === 'radio' ? groupQuestion(input) : findLabelText(input);
+      if (isRequired(input, label) && !hasValue(input)) {
+        reasons.push(`No saved answer for: ${(label || input.getAttribute?.('name') || 'a required field').trim().slice(0, 120)}`);
+      }
+    }
+    const button = submitButton(inputs);
+    if (!button) reasons.push('IpHire could not find the submit button.');
+
+    const report = {
+      url: window.location.href,
+      title: draft?.title || document.title || 'Job application',
+      company: draft?.company || window.location.hostname,
+      jobId: draft?.jobId,
+    };
+
+    if (reasons.length) {
+      await ask('report_application', { ...report, status: 'waiting', reasons: Array.from(new Set(reasons)) });
+      if (statusText) {
+        statusText.textContent = `Filled, not submitted. Waiting for you: ${reasons[0]}`;
+      }
+      return;
+    }
+
+    button.click();
+    await ask('report_application', { ...report, status: 'submitted', reasons: [] });
+    if (statusText) statusText.textContent = 'Filled and submitted. Check the page for the confirmation.';
   }
 
   function findLabelText(el) {
