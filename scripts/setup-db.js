@@ -31,7 +31,11 @@ async function createDatabase() {
     port: parseInt(process.env.DB_PORT || '4000', 10),
     user: process.env.DB_USERNAME,
     password: process.env.DB_PASSWORD,
-    ssl: { rejectUnauthorized: false }
+    ssl: {
+      minVersion: 'TLSv1.2',
+      rejectUnauthorized: true,
+      ...(process.env.DB_SSL_CA ? { ca: process.env.DB_SSL_CA.replace(/\\n/g, '\n') } : {})
+    }
   });
 
   try {

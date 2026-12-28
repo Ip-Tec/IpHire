@@ -123,6 +123,32 @@ const tables = {
     \`formFields\` LONGTEXT,
     \`createdAt\` BIGINT NOT NULL,
     PRIMARY KEY (\`userId\`, \`id\`)`,
+
+  // Sign-in for AI clients that connect to /api/mcp. Codes and tokens are
+  // stored only as SHA-256 hashes, never as the values themselves.
+  oauth_clients: `
+    \`clientId\` VARCHAR(255) PRIMARY KEY,
+    \`name\` VARCHAR(255) NOT NULL,
+    \`redirectUris\` LONGTEXT NOT NULL,
+    \`createdAt\` BIGINT NOT NULL`,
+
+  oauth_codes: `
+    \`codeHash\` VARCHAR(64) PRIMARY KEY,
+    \`clientId\` VARCHAR(255) NOT NULL,
+    \`userId\` VARCHAR(255) NOT NULL,
+    \`redirectUri\` LONGTEXT NOT NULL,
+    \`codeChallenge\` VARCHAR(255) NOT NULL,
+    \`expiresAt\` BIGINT NOT NULL,
+    \`used\` TINYINT NOT NULL`,
+
+  oauth_tokens: `
+    \`tokenHash\` VARCHAR(64) PRIMARY KEY,
+    \`kind\` VARCHAR(16) NOT NULL,
+    \`clientId\` VARCHAR(255) NOT NULL,
+    \`userId\` VARCHAR(255) NOT NULL,
+    \`expiresAt\` BIGINT NOT NULL,
+    \`revoked\` TINYINT NOT NULL,
+    \`createdAt\` BIGINT NOT NULL`,
 };
 
 const createStatements = Object.entries(tables).map(

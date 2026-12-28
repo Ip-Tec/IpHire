@@ -8,6 +8,7 @@ import type { RowDataPacket } from "mysql2/promise";
 import type { SavedSettings } from "@/lib/userData";
 import type { JoobleJob, MuseJob } from "@/lib/jobBoards";
 import type { Job } from "@/lib/db";
+import { envJoobleKey } from "@/lib/jobSearch";
 
 async function getChatResponseText(stream: ReadableStream): Promise<string> {
   const reader = stream.getReader();
@@ -112,7 +113,7 @@ export async function POST() {
 
     const profile = settingsMap.user_profile || {};
     const llmConfig = settingsMap.llm_config || { provider: "sandbox" };
-    const joobleKey = settingsMap.jooble_api_key || process.env.JOOBLE_KEY || "";
+    const joobleKey = settingsMap.jooble_api_key || envJoobleKey();
 
     log(`Loaded user profile: ${profile.name || "Default Name"}`);
     log(`Loaded LLM config provider: ${llmConfig.provider}`);

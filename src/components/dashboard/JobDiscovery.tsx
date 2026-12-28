@@ -86,9 +86,11 @@ export const JobDiscovery: React.FC = () => {
       if (remote !== 'all') params.append('remote', remote);
       if (jobType !== 'all') params.append('jobType', jobType);
       const joobleKey = await dbManager.getSetting<string>('jooble_api_key', '');
-      if (joobleKey) params.append('jooble_key', joobleKey);
-      
-      const res = await fetch(`/api/jobs?${params.toString()}`);
+
+      // The key goes in a header, never in the address, so it stays out of logs
+      const res = await fetch(`/api/jobs?${params.toString()}`, {
+        headers: joobleKey ? { 'X-Jooble-Key': joobleKey } : undefined,
+      });
       if (res.ok) {
         const data = await res.json();
         setJobs(data.results && data.results.length > 0 ? data.results : MOCK_JOB_DATABASE);
@@ -119,9 +121,10 @@ export const JobDiscovery: React.FC = () => {
     setGenerating(true);
     try {
       const joobleKey = await dbManager.getSetting<string>('jooble_api_key', '');
-      let url = `/api/jobs?category=${encodeURIComponent(searchQuery)}`;
-      if (joobleKey) url += `&jooble_key=${encodeURIComponent(joobleKey)}`;
-      const res = await fetch(url);
+      const url = `/api/jobs?category=${encodeURIComponent(searchQuery)}`;
+      const res = await fetch(url, {
+        headers: joobleKey ? { 'X-Jooble-Key': joobleKey } : undefined,
+      });
       if (res.ok) {
         const data = await res.json();
         const fetched = data.results || [];

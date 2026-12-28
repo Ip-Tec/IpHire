@@ -24,7 +24,11 @@ A Manifest V3 browser companion located in `/extension` that scans job applicati
 *   **Cloud Synchronizer**: Optional zero-friction sync to a free **TiDB Cloud (MySQL)** cluster via TLS v1.2.
 *   **Privacy-First**: All API keys, credentials, and profile details are stored locally inside the browser.
 
-### 4. 🖥️ Tauri v2 Desktop Wrapper
+### 4. 🤖 MCP Server for AI Assistants
+*   Remote MCP endpoint at `/api/mcp` with OAuth sign-in, so Claude, ChatGPT and other AI clients can work with your IpHire account.
+*   Read-only tools for your profile, CVs, job search, matches and applications. See [docs/MCP.md](docs/MCP.md).
+
+### 5. 🖥️ Tauri v2 Desktop Wrapper
 *   Pre-configured native build setup under `/src-tauri` to compile standalone Windows & macOS binaries.
 *   Hides background CLI windows automatically, with custom security capability profiles.
 
@@ -62,9 +66,19 @@ DB_USERNAME=your_tidb_username
 DB_PASSWORD=your_tidb_password
 DB_DATABASE=your_db_name
 
-# Jooble Default Integration Key
+# Jooble Default Integration Key (JOOBLE_KEY also works)
 JOOBLE_API_KEY=your_jooble_api_key
+
+# Public address of the app, used by the MCP sign-in
+APP_URL=https://iphire.vercel.app
+NEXTAUTH_URL=https://iphire.vercel.app
+NEXTAUTH_SECRET=a_long_random_string
+
+# Optional: a CA certificate (PEM) if your database is not signed by a public authority
+# DB_SSL_CA=
 ```
+
+Database connections verify the server's certificate. TiDB Cloud Serverless works without `DB_SSL_CA`.
 
 ### 3. Run Development Server
 ```bash
