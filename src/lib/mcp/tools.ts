@@ -4,6 +4,7 @@ import { getDbPool } from '@/lib/tidb';
 import { searchJobs } from '@/lib/jobSearch';
 import { loadSettings } from '@/lib/userData';
 import { sendApplicationEmail, sendingStatus } from '@/lib/applications';
+import { checkPdf, pdfFromBase64, pdfFromUrl } from '@/lib/resumeFiles';
 
 // The tools an AI client can call. Every query is limited to the signed-in
 // person's userId. Read tools come first, then the tools that hand work to
@@ -325,29 +326,55 @@ export const tools: ToolDefinition[] = [
   {
     name: 'save_resume',
     title: 'Save a CV',
-    description: 'Saves a CV (plain text or simple Markdown) in IP Hire. IP Hire turns it into a PDF when it sends an application or uploads it to a form. Use only facts from the person\'s own CV and profile.',
+    description: "Saves a CV in IP Hire. Best: send your own finished PDF in a professional ATS style (single column, real selectable text, standard headings such as Summary, Experience, Skills and Education, no tables, images or text boxes) as pdfBase64 or a public https pdfUrl, up to 3 MB, together with the CV text in content. IP Hire sends and uploads that PDF as it is. With content alone, IP Hire writes an ATS-friendly PDF itself. Use only facts from the person's own CV and profile.",
     inputSchema: {
       type: 'object',
       properties: {
         name: { type: 'string', description: 'For example "CV - Acme frontend role".' },
-        content: { type: 'string', description: 'The whole CV.' },
+        content: { type: 'string', description: 'The whole CV as plain text or simple Markdown (# Name, ## Summary, ## Experience, ## Skills, ## Education, - bullets). Used for matching, and for the PDF when no PDF is sent.' },
+        pdfBase64: { type: 'string', description: 'Your finished PDF, base64-encoded.' },
+        pdfUrl: { type: 'string', description: 'A public https address IP Hire downloads the PDF from once, instead of pdfBase64.' },
+        filename: { type: 'string', description: 'File name for the PDF, for example "Peter_Otakhor_CV.pdf".' },
       },
-      required: ['name', 'content'],
+      required: ['name'],
       additionalProperties: false,
     },
-    annotations: { readOnlyHint: false, openWorldHint: false, destructiveHint: false },
+    annotations: { readOnlyHint: false, openWorldHint: true, destructiveHint: false },
     run: async (userId, args) => {
       const name = text(args.name, 200);
       const content = text(args.content, 60000);
-      if (!name || !content) throw new Error('A name and the CV text are needed.');
-      const [rows] = await getDbPool().query<RowDataPacket[]>('SELECT * FROM user_resumes WHERE userId = ?', [userId]);
+      const pdfBase64 = typeof args.pdfBase64 === 'string' && args.pdfBase64.trim() ? args.pdfBase64 : '';
+      const pdfUrl = text(args.pdfUrl, 2000);
+      if (!name) throw new Error('A name for the CV is needed.');
+      if (!content && !pdfBase64 && !pdfUrl) throw new Error('Send the CV text, a PDF, or both.');
+
+      let pdf: Buffer | null = null;
+      if (pdfBase64 || pdfUrl) {
+        pdf = pdfBase64 ? pdfFromBase64(pdfBase64) : await pdfFromUrl(pdfUrl as string);
+        const problem = checkPdf(pdf);
+        if (problem) throw new Error(problem);
+      }
+
+      const db = getDbPool();
+      const [rows] = await db.query<RowDataPacket[]>('SELECT * FROM user_resumes WHERE userId = ?', [userId]);
       const version = Math.max(0, ...rows.filter((r) => r.name === name).map((r) => Number(r.version) || 0)) + 1;
       const id = `cv-${crypto.randomUUID()}`;
-      await getDbPool().query(
+      const now = Date.now();
+      await db.query(
         'INSERT INTO user_resumes (userId, id, name, content, score, atsFeedback, version, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        [userId, id, name, content, 0, '', version, Date.now()]
+        [userId, id, name, content || `(PDF CV "${name}": no text version was sent)`, 0, '', version, now]
       );
-      return { resume: { id, name, version, pdf: `/api/resumes/${id}/pdf` } };
+      if (pdf) {
+        const filename = (text(args.filename, 120) || `${name}.pdf`).replace(/\.pdf$/i, '').replace(/[^A-Za-z0-9 _-]+/g, '').trim().replace(/\s+/g, '_') || 'CV';
+        await db.query(
+          'INSERT INTO user_resume_files (userId, resumeId, filename, data, size, createdAt) VALUES (?, ?, ?, ?, ?, ?)',
+          [userId, id, `${filename}.pdf`, pdf.toString('base64'), pdf.length, now]
+        );
+      }
+      return {
+        resume: { id, name, version, pdf: `/api/resumes/${id}/pdf`, pdfSource: pdf ? 'yours' : 'written by IP Hire' },
+        ...(content ? {} : { note: 'Without the CV text, job matching for this CV is weaker. Send content too next time.' }),
+      };
     },
   },
   {

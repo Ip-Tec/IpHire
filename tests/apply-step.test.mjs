@@ -201,3 +201,46 @@ test('forms the extension could not finish wait in the queue, and submitted ones
   assert.equal((await output(ai, 'list_queue')).items.length, 1);
   assert.equal((await output(ai, 'list_applications')).applications[0].company, 'Ex2');
 });
+
+const tinyPdf = () => {
+  const body = '%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n';
+  return Buffer.from(body, 'latin1');
+};
+
+test("an AI's own PDF is kept and sent as it is", async () => {
+  await save('alice', alice);
+  await connectMailbox('alice');
+  const ai = await aiToken('alice');
+  const file = tinyPdf();
+
+  const { resume } = await output(ai, 'save_resume', {
+    name: 'ATS CV', content: '# Alice Example', pdfBase64: file.toString('base64'), filename: 'Alice Example CV.pdf',
+  });
+  assert.equal(resume.pdfSource, 'yours');
+
+  signInAs({ id: 'alice' });
+  const res = await pdf.GET(new NextRequest(`${base}/api/resumes/${resume.id}/pdf`), { params: Promise.resolve({ id: resume.id }) });
+  assert.deepEqual(Buffer.from(await res.arrayBuffer()), file);
+
+  const sent = await output(ai, 'send_application_email', { ...application('jobs@acme.com', 'Acme'), resumeId: resume.id });
+  assert.equal(sent.attachment, 'Alice_Example_CV.pdf');
+  const raw = Buffer.from(JSON.parse(outbound.find((o) => o.url.includes('gmail')).body).raw, 'base64url').toString('utf8');
+  assert.ok(raw.replace(/\r\n/g, '').includes(file.toString('base64')));
+});
+
+test('save_resume refuses files that are not clean PDFs, or too large', async () => {
+  await save('alice', alice);
+  const ai = await aiToken('alice');
+  const attempts = [
+    Buffer.from('<html>not a pdf</html>'),
+    Buffer.from('%PDF-1.4\n<< /JavaScript (app.alert(1)) >>\n%%EOF\n', 'latin1'),
+    Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(3 * 1024 * 1024 + 10, 32), Buffer.from('%%EOF')]),
+  ];
+  for (const bad of attempts) {
+    const result = await tool(ai, 'save_resume', { name: 'Bad', pdfBase64: bad.toString('base64') });
+    assert.equal(result.isError, true);
+  }
+  const http = await tool(ai, 'save_resume', { name: 'Bad', pdfUrl: 'http://localhost/cv.pdf' });
+  assert.equal(http.isError, true);
+  assert.equal((await output(ai, 'list_resumes')).resumes.length, 1);
+});

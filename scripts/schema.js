@@ -138,6 +138,17 @@ const tables = {
     \`updatedAt\` BIGINT NOT NULL,
     PRIMARY KEY (\`userId\`, \`id\`)`,
 
+  // A finished PDF of a CV, when an AI made the PDF itself. IP Hire sends and
+  // uploads this file as it is. data is base64; files are capped at 3 MB.
+  user_resume_files: `
+    \`userId\` VARCHAR(255) NOT NULL,
+    \`resumeId\` VARCHAR(255) NOT NULL,
+    \`filename\` VARCHAR(255) NOT NULL,
+    \`data\` LONGTEXT NOT NULL,
+    \`size\` INT NOT NULL,
+    \`createdAt\` BIGINT NOT NULL,
+    PRIMARY KEY (\`userId\`, \`resumeId\`)`,
+
   // The mailbox a person connected for sending applications. The refresh
   // token is encrypted (see src/lib/secrets.ts).
   user_mail_accounts: `

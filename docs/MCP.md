@@ -37,12 +37,17 @@ tokens 30 days. Refresh tokens rotate on each use. Codes and tokens are stored o
 | `search_jobs` | Results from Jooble or The Muse, not saved |
 | `list_saved_jobs`, `list_matches`, `list_applications` | Saved jobs, Auto-Pilot matches and the tracker |
 | `add_jobs` | Saves jobs the AI found elsewhere, with link and source |
-| `save_resume` | Saves a tailored CV; IP Hire makes the PDF |
+| `save_resume` | Saves a tailored CV: the AI's own finished PDF (base64 or a public https link, up to 3 MB), the CV text, or both. Without a PDF, IP Hire writes an ATS-friendly one |
 | `save_application_draft` | Saves answers, a cover letter and the CV to use for one job, for the extension |
 | `update_application_status` | Changes an application's status, with a note |
 | `get_sending_status` | Mailbox, daily limit and emails left today |
 | `send_application_email` | IP Hire emails the application from the person's Gmail with the CV as a PDF |
 | `list_queue` | Forms the extension filled but left for the person, and forms it submitted |
+
+## CV PDFs
+
+- **The AI's own PDF (preferred):** connecting AIs are asked to make the PDF themselves in a professional ATS style and send it with `save_resume`. IP Hire checks that it is a real PDF, at most 3 MB, with no scripts or embedded files, and then sends and uploads it exactly as it is. Links must be public https addresses; IP Hire downloads them once and does not follow redirects.
+- **IP Hire's own PDF:** from the CV text, IP Hire writes an ATS-friendly PDF: one column, real selectable text in Helvetica, the name and contact line at the top, standard section headings (Summary, Experience, Skills, Education, Projects, Certifications and so on, with common variants renamed), bullets with a hanging indent, and no tables, images or text boxes.
 
 ## IP Hire's submit step
 
@@ -53,7 +58,7 @@ tokens 30 days. Refresh tokens rotate on each use. Codes and tokens are stored o
 
 ## Setup for version 0.2
 
-1. Run `node scripts/setup-db.js` to add `user_application_drafts`, `user_mail_accounts`, `user_sent_emails` and `user_apply_queue`.
+1. Run `node scripts/setup-db.js` to add `user_application_drafts`, `user_resume_files`, `user_mail_accounts`, `user_sent_emails` and `user_apply_queue`.
 2. Set `SETTINGS_ENCRYPTION_KEY` to a long random string (for example `openssl rand -base64 32`). Keys saved before this stay readable and are encrypted the next time they are saved. Keep this value: losing it makes saved keys and Gmail connections unreadable.
 3. Gmail sending, in Google Cloud Console:
    - Enable the Gmail API.

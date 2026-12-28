@@ -1,10 +1,12 @@
 // Turns a CV written in plain text or simple Markdown into a PDF, with no
-// extra packages. It uses the PDF standard fonts Helvetica and Helvetica-Bold,
-// so the file is small and opens everywhere, and job sites accept it.
+// extra packages. The layout is made for applicant tracking systems (ATS):
+// one column, real selectable text in the standard Helvetica fonts, standard
+// section headings (Summary, Experience, Skills, Education...), and no
+// tables, images or text boxes. Section headings get a thin rule under them.
 
 const PAGE_WIDTH = 595; // A4, in points
 const PAGE_HEIGHT = 842;
-const MARGIN = 56;
+const MARGIN = 54; // 0.75 inch
 
 // Helvetica character widths (per 1000 units) for characters 32 to 126
 const WIDTHS = [
@@ -48,49 +50,78 @@ function pdfString(codes: number[]): string {
     .join('');
 }
 
+type Kind = 'name' | 'contact' | 'section' | 'role' | 'bullet' | 'body';
+
 interface Line {
   text: string;
   size: number;
   bold: boolean;
   gapBefore: number;
   indent: number;
+  kind: Kind;
 }
 
-/** Simple Markdown to styled lines: headings, bullets, bold markers and links. */
+// Headings that ATS software looks for, and the common ways people write them
+const SECTIONS: [RegExp, string][] = [
+  [/^(professional |career |executive |personal )?(summary|profile|objective|about( me)?)$/i, 'Summary'],
+  [/^((work|professional|employment|relevant|career) )?(experience|history|employment)( history)?$/i, 'Experience'],
+  [/^((technical|core|key|professional) )?(skills|competencies|expertise|technologies|tech stack)( and tools)?$/i, 'Skills'],
+  [/^(education|academic background|education and training|qualifications)$/i, 'Education'],
+  [/^((personal|selected|key|notable) )?projects$/i, 'Projects'],
+  [/^(certifications?|licen[cs]es( and certifications)?|certificates|courses)$/i, 'Certifications'],
+  [/^languages$/i, 'Languages'],
+  [/^(awards|achievements|honou?rs|awards and achievements)$/i, 'Awards'],
+  [/^(volunteer(ing)?|volunteer experience)$/i, 'Volunteering'],
+  [/^references$/i, 'References'],
+];
+
+function standardSection(text: string): string | null {
+  const clean = text.replace(/[:\s]+$/, '').trim();
+  for (const [pattern, name] of SECTIONS) if (pattern.test(clean)) return name;
+  return null;
+}
+
+/** Simple Markdown or plain text to CV lines: name, contact line, sections, roles, bullets. */
 function toLines(source: string): Line[] {
   const lines: Line[] = [];
   let gap = 0;
   for (const raw of source.replace(/\r\n?/g, '\n').split('\n')) {
     let text = raw.trimEnd();
     if (!text.trim()) {
-      gap = Math.max(gap, 6);
+      gap = Math.max(gap, 4);
+      continue;
+    }
+    if (/^\s*(---+|\*\*\*+|___+)\s*$/.test(text)) {
+      gap = Math.max(gap, 4);
       continue;
     }
     text = text
       .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '$1 ($2)')
       .replace(/\*\*([^*]+)\*\*/g, '$1')
       .replace(/__([^_]+)__/g, '$1')
-      .replace(/`([^`]+)`/g, '$1');
+      .replace(/`([^`]+)`/g, '$1')
+      .trim();
 
-    let size = 10.5;
-    let bold = false;
-    let indent = 0;
-    let before = gap;
     const heading = text.match(/^(#{1,6})\s+(.*)$/);
-    if (heading) {
-      const level = heading[1].length;
-      text = heading[2];
-      bold = true;
-      size = level === 1 ? 18 : level === 2 ? 13 : 11.5;
-      before = Math.max(before, level === 1 ? 0 : 10);
-    } else if (/^\s*[-*+]\s+/.test(text)) {
-      text = `• ${text.replace(/^\s*[-*+]\s+/, '')}`;
-      indent = 10;
-    } else if (/^\s*(---+|\*\*\*+)\s*$/.test(text)) {
-      gap = Math.max(gap, 6);
-      continue;
+    const level = heading ? heading[1].length : 0;
+    const body = heading ? heading[2].trim() : text;
+    const isFirst = lines.length === 0;
+    const plainSection = !heading && body.length <= 40 && !/^[-*+•]\s/.test(body) && standardSection(body);
+
+    if ((level === 1 && isFirst) || (isFirst && !heading && body.length <= 60)) {
+      lines.push({ text: body, size: 20, bold: true, gapBefore: 0, indent: 0, kind: 'name' });
+    } else if (lines.length === 1 && lines[0].kind === 'name' && !heading && !plainSection) {
+      lines.push({ text: body, size: 9.5, bold: false, gapBefore: 2, indent: 0, kind: 'contact' });
+    } else if (level === 1 || level === 2 || plainSection) {
+      const name = standardSection(body) || body;
+      lines.push({ text: name.toUpperCase(), size: 11, bold: true, gapBefore: 14, indent: 0, kind: 'section' });
+    } else if (level >= 3) {
+      lines.push({ text: body, size: 10.5, bold: true, gapBefore: Math.max(gap, 6), indent: 0, kind: 'role' });
+    } else if (/^[-*+•]\s+/.test(body) || /^\s+[-*+•]\s+/.test(raw)) {
+      lines.push({ text: `• ${body.replace(/^[-*+•]\s+/, '')}`, size: 10, bold: false, gapBefore: gap ? 2 : 0, indent: 12, kind: 'bullet' });
+    } else {
+      lines.push({ text: body, size: 10, bold: false, gapBefore: gap, indent: 0, kind: 'body' });
     }
-    lines.push({ text: text.trim(), size, bold, gapBefore: before, indent });
     gap = 0;
   }
   return lines;
@@ -113,7 +144,7 @@ function wrap(line: Line, maxWidth: number): number[][] {
 }
 
 /** A PDF file (bytes) for the given CV text. */
-export function textToPdf(source: string, title = 'CV'): Buffer {
+export function textToPdf(source: string, title = 'CV', author = ''): Buffer {
   const pages: string[] = [];
   let ops: string[] = [];
   let y = PAGE_HEIGHT - MARGIN;
@@ -123,17 +154,29 @@ export function textToPdf(source: string, title = 'CV'): Buffer {
     y = PAGE_HEIGHT - MARGIN;
   };
 
-  for (const line of toLines(source)) {
-    const leading = line.size * 1.35;
+  const all = toLines(source);
+  all.forEach((line, index) => {
+    const leading = line.size * (line.kind === 'name' ? 1.2 : 1.38);
     const parts = wrap(line, PAGE_WIDTH - 2 * MARGIN - line.indent);
-    y -= line.gapBefore;
+    // Keep a heading on the same page as the first lines under it
+    const keepWith = line.kind === 'section' || line.kind === 'role' ? 3 * (all[index + 1]?.size ?? 10) * 1.4 : 0;
+    if (y - line.gapBefore - leading * parts.length - keepWith < MARGIN && ops.length) newPage();
+    else y -= line.gapBefore;
+
     parts.forEach((codes, i) => {
-      if (y - line.size < MARGIN) newPage();
+      if (y - leading < MARGIN) newPage();
       y -= leading;
-      const x = MARGIN + line.indent + (i > 0 && line.indent ? 9 : 0);
-      ops.push(`BT /${line.bold ? 'F2' : 'F1'} ${line.size} Tf ${x.toFixed(1)} ${y.toFixed(1)} Td (${pdfString(codes)}) Tj ET`);
+      // Bullet text wraps with a hanging indent, under the first word
+      const x = MARGIN + line.indent + (i > 0 && line.kind === 'bullet' ? 8 : 0);
+      const gray = line.kind === 'contact' ? '0.25 g ' : '';
+      ops.push(`${gray}BT /${line.bold ? 'F2' : 'F1'} ${line.size} Tf ${x.toFixed(1)} ${y.toFixed(1)} Td (${pdfString(codes)}) Tj ET${gray ? ' 0 g' : ''}`);
     });
-  }
+    if (line.kind === 'section') {
+      const ruleY = (y - 3.5).toFixed(1);
+      ops.push(`0.6 G 0.6 w ${MARGIN} ${ruleY} m ${PAGE_WIDTH - MARGIN} ${ruleY} l S 0 G`);
+      y -= 4;
+    }
+  });
   if (ops.length || pages.length === 0) pages.push(ops.join('\n'));
 
   // Objects: 1 catalog, 2 pages, 3 and 4 fonts, 5 info, then a page and its content for each page
@@ -143,7 +186,7 @@ export function textToPdf(source: string, title = 'CV'): Buffer {
   objects[2] = `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${pages.length} >>`;
   objects[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
   objects[4] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
-  objects[5] = `<< /Title (${pdfString(toWinAnsi(title))}) /Producer (IpHire) >>`;
+  objects[5] = `<< /Title (${pdfString(toWinAnsi(title))})${author ? ` /Author (${pdfString(toWinAnsi(author))})` : ''} /Producer (IpHire) >>`;
   pages.forEach((content, i) => {
     const pageId = pageIds[i];
     objects[pageId] =

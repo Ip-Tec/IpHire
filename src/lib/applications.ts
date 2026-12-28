@@ -64,9 +64,20 @@ export async function resumeFor(userId: string, resumeId?: string) {
   return rows[0] ?? null;
 }
 
-export function resumePdf(resume: { name: string; content: string }) {
+export function resumePdf(resume: { name: string; content: string }, author = '') {
   const base = String(resume.name || 'CV').replace(/\.[a-z0-9]+$/i, '').replace(/[^A-Za-z0-9 _-]+/g, '').trim() || 'CV';
-  return { filename: `${base.replace(/\s+/g, '_')}.pdf`, content: textToPdf(resume.content, base) };
+  return { filename: `${base.replace(/\s+/g, '_')}.pdf`, content: textToPdf(resume.content, base, author) };
+}
+
+/** The PDF to send or upload for a CV: the AI's own file when it made one, otherwise one IP Hire writes. */
+export async function resumeAttachment(userId: string, resume: { id: string; name: string; content: string }) {
+  const [rows] = await getDbPool().query<RowDataPacket[]>(
+    'SELECT * FROM user_resume_files WHERE userId = ? AND resumeId = ?',
+    [userId, resume.id]
+  );
+  if (rows[0]) return { filename: String(rows[0].filename), content: Buffer.from(String(rows[0].data), 'base64') };
+  const settings = await loadSettings(getDbPool(), userId);
+  return resumePdf(resume, String(settings.user_profile?.name || ''));
 }
 
 export interface EmailApplication {
@@ -110,7 +121,7 @@ export async function sendApplicationEmail(userId: string, input: EmailApplicati
 
   const resume = await resumeFor(userId, input.resumeId);
   if (!resume) return { sent: false, reason: 'No CV is saved yet. Save one with save_resume first.' };
-  const pdf = resumePdf({ name: String(resume.name), content: String(resume.content) });
+  const pdf = await resumeAttachment(userId, { id: String(resume.id), name: String(resume.name), content: String(resume.content) });
 
   const settings = await loadSettings(getDbPool(), userId);
   const fromName = String(settings.user_profile?.name || '');
