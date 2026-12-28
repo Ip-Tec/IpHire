@@ -22,9 +22,12 @@ export function getDbPool(): mysql.Pool {
     user,
     password,
     database,
+    // TiDB Cloud's certificate is signed by a public authority, so Node's own
+    // list of authorities verifies it. DB_SSL_CA can hold a PEM for other servers.
     ssl: {
       minVersion: 'TLSv1.2',
-      rejectUnauthorized: false // Required for serverless connecting to cloud databases securely
+      rejectUnauthorized: true,
+      ...(process.env.DB_SSL_CA ? { ca: process.env.DB_SSL_CA.replace(/\\n/g, '\n') } : {})
     },
     connectionLimit: 10,
     enableKeepAlive: true,

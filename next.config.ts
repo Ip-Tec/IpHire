@@ -7,6 +7,15 @@ const nextConfig: NextConfig = {
   },
   // bcrypt uses native Node.js addons — exclude from webpack bundling
   serverExternalPackages: ["bcrypt"],
+  // OAuth discovery addresses that AI clients look up before connecting to /api/mcp
+  async rewrites() {
+    return [
+      { source: "/.well-known/oauth-authorization-server", destination: "/api/oauth/metadata" },
+      { source: "/.well-known/oauth-authorization-server/:path*", destination: "/api/oauth/metadata" },
+      { source: "/.well-known/oauth-protected-resource", destination: "/api/oauth/resource" },
+      { source: "/.well-known/oauth-protected-resource/:path*", destination: "/api/oauth/resource" },
+    ];
+  },
 };
 
 export default nextConfig;

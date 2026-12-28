@@ -6,6 +6,14 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Bot, Mail, Lock, ArrowRight, Loader2 } from "lucide-react";
 
+// Where to go after signing in. Only paths on this site are followed, so a
+// link to the login page can't send someone to another website.
+function returnPath(): string {
+  if (typeof window === "undefined") return "/dashboard";
+  const target = new URLSearchParams(window.location.search).get("callbackUrl") || "";
+  return target.startsWith("/") && !target.startsWith("//") && !target.startsWith("/\\") ? target : "/dashboard";
+}
+
 export default function LoginPage() {
   const { status } = useSession();
   const [email, setEmail] = useState("");
@@ -14,9 +22,9 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const router = useRouter();
 
-  // Already logged in — go to dashboard
+  // Already logged in: go back where the person came from, or to the dashboard
   useEffect(() => {
-    if (status === 'authenticated') router.replace('/dashboard');
+    if (status === 'authenticated') router.replace(returnPath());
   }, [status, router]);
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -35,7 +43,7 @@ export default function LoginPage() {
       setLoading(false);
     } else {
       // A full page load, so nothing from a previous account stays in memory
-      window.location.assign("/dashboard");
+      window.location.assign(returnPath());
     }
   };
 
